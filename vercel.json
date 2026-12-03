@@ -1,6 +1,8 @@
 {
   "functions": {
-    "api/describe.js": { "maxDuration": 60 }
+    "api/describe.js": { "maxDuration": 60 },
+    "api/speak.js": { "maxDuration": 30 },
+    "api/listen.js": { "maxDuration": 30 }
   },
   "headers": [
     {

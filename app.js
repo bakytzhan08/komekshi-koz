@@ -55,6 +55,10 @@
       errEmpty: 'Жауап шықпады. Қайта түсіріп көріңіз.',
       noKkVoice: 'Телефонда қазақ дауысы жоқ, сондықтан жауап орысша айтылады.',
       noSpeechRec: 'Бұл телефонда дауыспен енгізу жоқ, сұрақты жазыңыз.',
+      errMic: 'Микрофонға рұқсат берілмеген. Браузер баптауларынан рұқсат беріңіз немесе сұрақты жазыңыз.',
+      errNoSpeech: 'Дауыс естілмеді. Микрофон батырмасын басып, сұрағыңызды қайта айтыңыз.',
+      errListen: 'Дауысты тани алмадым. Қайталап айтыңыз немесе сұрақты жазыңыз.',
+      heard: 'Сұрақ',
       ready: 'Түсіру үшін камераға басыңыз.',
       tip: 'Түсіру үшін камераға бір рет басыңыз. Режимді ауыстыру үшін солға немесе оңға сипаңыз. Жауапты қайталау үшін мәтінді екі рет басыңыз.',
     },
@@ -97,6 +101,10 @@
       errEmpty: 'Ответа нет. Попробуйте снять ещё раз.',
       noKkVoice: 'На телефоне нет казахского голоса, поэтому ответы озвучиваются по-русски.',
       noSpeechRec: 'На этом телефоне нет голосового ввода, напишите вопрос.',
+      errMic: 'Нет доступа к микрофону. Разрешите доступ в настройках браузера или напишите вопрос.',
+      errNoSpeech: 'Голос не слышно. Нажмите кнопку микрофона и повторите вопрос.',
+      errListen: 'Не удалось распознать голос. Повторите ещё раз или напишите вопрос.',
+      heard: 'Вопрос',
       ready: 'Коснитесь камеры, чтобы снять.',
       tip: 'Чтобы снять, коснитесь камеры один раз. Чтобы сменить режим, проведите влево или вправо. Чтобы повторить ответ, дважды коснитесь текста.',
     },
@@ -105,7 +113,7 @@
   const ORDER = ['describe', 'read', 'hand', 'ask'];
   const state = {
     lang: 'kk', mode: 'describe', started: false, busy: false,
-    stream: null, last: null, rate: 0.95, noKkNoticed: false,
+    stream: null, last: null, rate: 0.95,
   };
 
   try {
@@ -115,7 +123,9 @@
 
   const T = (lang) => I18N[lang || state.lang];
 
-  /* ---------- Дауыс (браузердің дыбыстау жүйесі) ---------- */
+  /* ---------- Дауыс ----------
+     Негізгі дауыс: Gemini TTS (/api/speak), адам дауысына жақын, қазақша да айтады.
+     Егер ол жұмыс істемесе, телефонның өз дауысы (speechSynthesis) қосылады. */
   const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
   let voices = [];
   const loadVoices = () => { try { voices = synth ? synth.getVoices() : []; } catch (_) { voices = []; } };
@@ -124,32 +134,131 @@
 
   const normLang = (v) => String(v.lang || '').toLowerCase().replace('_', '-');
   const hasVoice = (prefix) => voices.some((v) => normLang(v).startsWith(prefix));
-  const findVoice = (prefix) => voices.find((v) => normLang(v).startsWith(prefix)) || null;
+  // Телефондағы ең жақсы дауысты таңдау: желілік / жақсартылған дауыстар алдымен
+  const findVoice = (prefix) => {
+    const list = voices.filter((v) => normLang(v).startsWith(prefix));
+    if (!list.length) return null;
+    const score = (v) => {
+      const n = `${v.name} ${v.voiceURI || ''}`.toLowerCase();
+      let sc = 0;
+      if (/natural|neural|premium|enhanced|online/.test(n)) sc += 4;
+      if (/google/.test(n)) sc += 2;
+      if (v.localService === false) sc += 1;
+      return sc;
+    };
+    return list.slice().sort((a, b) => score(b) - score(a))[0];
+  };
 
-  // Қазақ дауысы жоқ болса, жауап орысша сұралады және орысша айтылады.
-  // Дауыс тізімі әлі жүктелмесе (бос), біз білмейміз, сондықтан таңдалған тілді сақтаймыз.
-  const kkMissing = () => state.lang === 'kk' && voices.length > 0 && !hasVoice('kk');
+  // Нейро-дауыс уақытша істемесе, 2 минутқа телефон дауысына ауысамыз
+  let ttsFails = 0;
+  let ttsOffUntil = 0;
+  const ttsOn = () => Date.now() >= ttsOffUntil && navigator.onLine !== false;
+
+  // Қазақ дауысы жоқ болса, жауап орысша сұралады және орысша айтылады (тек нейро-дауыс істемегенде).
+  const kkMissing = () => state.lang === 'kk' && !ttsOn() && voices.length > 0 && !hasVoice('kk');
   const effLang = () => (kkMissing() ? 'ru' : state.lang);
 
-  function chunks(text) {
+  function splitText(text, max) {
     const parts = text.match(/[^.!?…\n]+[.!?…]*\s*/g) || [text];
     const out = [];
     let cur = '';
     for (const p of parts) {
-      if (cur && (cur + p).length > 180) { out.push(cur.trim()); cur = p; } else { cur += p; }
+      if (cur && (cur + p).length > max) { out.push(cur.trim()); cur = p; } else { cur += p; }
     }
     if (cur.trim()) out.push(cur.trim());
     return out;
   }
 
-  function stopSpeaking() { try { if (synth) synth.cancel(); } catch (_) { /* ignore */ } }
+  /* --- Дыбыс ойнатқыш: <audio> элементі. iPhone-да «үнсіз» батырмасы оған әсер етпейді --- */
+  const player = new Audio();
+  player.preload = 'auto';
+  player.setAttribute('playsinline', '');
+  const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  function unlockPlayer() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
+    try { player.src = SILENT; const p = player.play(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ }
+  }
 
-  function speak(text, lang) {
+  let playToken = 0;
+  let playDone = null;
+  let curUrl = null;
+
+  // Ойнатуды тоқтату (ойлану сигналын тиіспейді)
+  function halt() {
+    playToken++;
+    try { player.pause(); } catch (_) { /* ignore */ }
+    if (playDone) { const d = playDone; playDone = null; d(false); }
+    try { if (synth) synth.cancel(); } catch (_) { /* ignore */ }
+  }
+  function stopSpeaking() { halt(); stopThinkingTone(); }
+
+  function playBlob(blob, token) {
+    return new Promise((resolve) => {
+      if (token !== playToken) { resolve(false); return; }
+      if (curUrl) { try { URL.revokeObjectURL(curUrl); } catch (_) { /* ignore */ } }
+      curUrl = URL.createObjectURL(blob);
+      playDone = resolve;
+      player.onended = () => { playDone = null; resolve(true); };
+      player.onerror = () => { playDone = null; resolve(false); };
+      player.src = curUrl;
+      stopThinkingTone();
+      const p = player.play();
+      if (p && p.catch) p.catch(() => { playDone = null; resolve(false); });
+    });
+  }
+
+  /* --- Нейро-дауыс: /api/speak, жады мен Cache API кэші --- */
+  const ttsMem = new Map();
+  const hash = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) { h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; } return h.toString(36); };
+
+  function b64ToBlob(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: 'audio/wav' });
+  }
+
+  async function fetchTts(text, lang) {
+    const k = `${lang}|${text}`;
+    if (ttsMem.has(k)) return ttsMem.get(k);
+    const cacheKey = `/tts-cache/${hash(k)}`;
+    const shortPhrase = text.length <= 220;
+    if (shortPhrase && window.caches) {
+      try {
+        const c = await caches.open('kk-tts-v1');
+        const hit = await c.match(cacheKey);
+        if (hit) { const b = await hit.blob(); ttsMem.set(k, b); return b; }
+      } catch (_) { /* кэш жоқ */ }
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 14000);
+    try {
+      const r = await fetch('/api/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang }),
+        signal: ctrl.signal,
+      });
+      const d = await r.json();
+      if (!r.ok || !d || !d.audio) throw new Error('tts');
+      const blob = b64ToBlob(d.audio);
+      ttsMem.set(k, blob);
+      if (ttsMem.size > 14) { ttsMem.delete(ttsMem.keys().next().value); }
+      if (shortPhrase && window.caches) {
+        try { const c = await caches.open('kk-tts-v1'); await c.put(cacheKey, new Response(blob)); } catch (_) { /* ignore */ }
+      }
+      return blob;
+    } finally { clearTimeout(timer); }
+  }
+
+  /* --- Телефонның өз дауысы (қосалқы) --- */
+  function speakBrowser(text, lang) {
+    stopThinkingTone();
     if (!synth || !text) return Promise.resolve();
-    stopSpeaking();
+    try { synth.cancel(); } catch (_) { /* ignore */ }
     const code = lang === 'kk' ? 'kk-KZ' : 'ru-RU';
     const voice = findVoice(lang === 'kk' ? 'kk' : 'ru');
-    const parts = chunks(text);
+    const parts = splitText(text, 180);
     return new Promise((resolve) => {
       parts.forEach((part, i) => {
         const u = new SpeechSynthesisUtterance(part);
@@ -161,6 +270,41 @@
         try { synth.speak(u); } catch (_) { resolve(); }
       });
     });
+  }
+
+  async function speak(text, lang) {
+    if (!text) return;
+    halt();
+    const token = playToken;
+    if (ttsOn()) {
+      const parts = splitText(text, 700);
+      let done = 0;
+      try {
+        let next = fetchTts(parts[0], lang);
+        for (let i = 0; i < parts.length; i++) {
+          const blob = await next;
+          if (token !== playToken) return;
+          next = i + 1 < parts.length ? fetchTts(parts[i + 1], lang) : null;
+          if (next) next.catch(() => {});
+          const ok = await playBlob(blob, token);
+          if (token !== playToken) return;
+          if (!ok) throw new Error('play');
+          done = i + 1;
+        }
+        ttsFails = 0;
+        return;
+      } catch (_) {
+        if (token !== playToken) return;
+        ttsFails++;
+        if (ttsFails >= 2) {
+          ttsOffUntil = Date.now() + 120000;
+          if (kkMissing()) setStatus(T().noKkVoice);
+        }
+        await speakBrowser(parts.slice(done).join(' '), lang);
+        return;
+      }
+    }
+    await speakBrowser(text, lang);
   }
 
   // Жүйелік хабарлар: экранда таңдалған тілде, дауыспен тиімді тілде
@@ -331,7 +475,7 @@
     say(key);
   }
 
-  async function recognize(file) {
+  async function recognize(file, pre) {
     if (state.busy || !state.started) return;
     const question = el.q.value.trim().slice(0, 300);
     if (state.mode === 'ask' && !question) { fail('askFirst'); return; }
@@ -342,8 +486,8 @@
       if (file) {
         image = await imageFromFile(file);
       } else {
-        if (!state.stream) { fail('noCam'); return; }
-        const g = grabFrame();
+        if (!pre && !state.stream) { fail('noCam'); return; }
+        const g = pre || grabFrame();
         if (!g) { fail('noCam'); return; }
         if (g.dark) { fail('dark'); return; }
         image = g.data;
@@ -376,7 +520,6 @@
         fail(ERR_KEYS[data && data.error] || 'errServer');
         return;
       }
-      stopThinkingTone();
       state.last = { text: data.text, lang: answerLang };
       el.result.textContent = data.text;
       setStatus(data.model ? `${T().done} · ${data.model}` : T().done);
@@ -387,7 +530,6 @@
       fail('errServer');
     } finally {
       clearTimeout(timer);
-      stopThinkingTone();
       setBusy(false);
     }
   }
@@ -397,28 +539,165 @@
     speak(state.last.text, state.last.lang);
   }
 
-  /* ---------- Дауыспен сұрақ ---------- */
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { el.mic.hidden = true; }
+  /* ---------- Дауыспен сұрақ ----------
+     Дауыс телефонда жазылып (16 кГц WAV), /api/listen арқылы мәтінге айналады.
+     Браузердің өз тану жүйесіне тәуелді емес: iPhone мен Android-та бірдей жұмыс істейді. */
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let rec = null; // белсенді жазба
 
-  function listen() {
-    if (!SR) { setStatus(T().noSpeechRec); el.q.focus(); return; }
-    stopSpeaking();
-    let rec;
-    try { rec = new SR(); } catch (_) { setStatus(T().noSpeechRec); return; }
-    rec.lang = state.lang === 'kk' ? 'kk-KZ' : 'ru-RU';
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    el.mic.classList.add('on');
-    setStatus(T().listening);
-    beep(660, 0.07);
-    rec.onresult = (e) => {
-      const txt = e.results && e.results[0] && e.results[0][0] && e.results[0][0].transcript;
-      if (txt) { el.q.value = txt; recognize(); }
+  function encodeWav16k(float32, inRate) {
+    const outRate = 16000;
+    const ratio = inRate / outRate;
+    const n = Math.max(1, Math.floor(float32.length / ratio));
+    const pcm = new Int16Array(n);
+    for (let i = 0; i < n; i++) {
+      const from = Math.floor(i * ratio);
+      const to = Math.max(from + 1, Math.min(Math.floor((i + 1) * ratio), float32.length));
+      let sum = 0;
+      for (let j = from; j < to; j++) sum += float32[j];
+      const v = Math.max(-1, Math.min(1, sum / (to - from)));
+      pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+    const buf = new ArrayBuffer(44 + pcm.length * 2);
+    const dv = new DataView(buf);
+    const wr = (o, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(o + i, str.charCodeAt(i)); };
+    wr(0, 'RIFF'); dv.setUint32(4, 36 + pcm.length * 2, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, outRate, true); dv.setUint32(28, outRate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    wr(36, 'data'); dv.setUint32(40, pcm.length * 2, true);
+    new Int16Array(buf, 44).set(pcm);
+    return new Uint8Array(buf);
+  }
+
+  function bytesToB64(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  function micUi(on) {
+    el.mic.classList.toggle('on', on);
+    el.mic.textContent = on ? T().stop : T().mic;
+  }
+
+  async function transcribe(wavBytes) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20000);
+    try {
+      const r = await fetch('/api/listen', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audio: bytesToB64(wavBytes) }),
+        signal: ctrl.signal,
+      });
+      let d = null;
+      try { d = await r.json(); } catch (_) { /* JSON емес */ }
+      if (r.ok && d && d.text) return { text: d.text };
+      return { error: d && d.error };
+    } catch (_) { return { error: 'network' }; } finally { clearTimeout(timer); }
+  }
+
+  async function listen() {
+    if (rec) { rec.finish(); return; } // екінші басу жазуды аяқтайды
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) {
+      setStatus(T().noSpeechRec); el.q.focus(); return;
+    }
+    if (state.busy) return;
+    halt();
+    let ctx;
+    try { ctx = new AC(); if (ctx.resume) ctx.resume(); } catch (_) { setStatus(T().noSpeechRec); el.q.focus(); return; }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      });
+    } catch (_) {
+      try { ctx.close(); } catch (__) { /* ignore */ }
+      fail('errMic');
+      return;
+    }
+
+    const chunks = [];
+    let total = 0;
+    let active = false;
+    let spoke = false;
+    let lastVoice = 0;
+    let noise = 0;
+    let frames = 0;
+    let startedAt = 0;
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+
+    proc.onaudioprocess = (e) => {
+      if (!active) return;
+      const d = e.inputBuffer.getChannelData(0);
+      chunks.push(new Float32Array(d));
+      total += d.length;
+      let sum = 0;
+      for (let i = 0; i < d.length; i++) sum += d[i] * d[i];
+      const level = Math.sqrt(sum / d.length);
+      frames++;
+      if (frames <= 3) { noise = Math.max(noise, level); return; }
+      if (level > Math.max(0.02, Math.min(noise * 2.5, 0.08))) { spoke = true; lastVoice = performance.now(); }
     };
-    rec.onerror = () => setStatus('');
-    rec.onend = () => { el.mic.classList.remove('on'); };
-    try { rec.start(); } catch (_) { el.mic.classList.remove('on'); }
+
+    let finished = false;
+    let watch = null;
+    const finish = async () => {
+      if (finished) return;
+      finished = true;
+      active = false;
+      clearInterval(watch);
+      const rate = ctx.sampleRate;
+      try { proc.disconnect(); src.disconnect(); mute.disconnect(); } catch (_) { /* ignore */ }
+      stream.getTracks().forEach((t) => t.stop());
+      try { ctx.close(); } catch (_) { /* ignore */ }
+      rec = null;
+      micUi(false);
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
+      beep(520, 0.07);
+
+      if (!spoke || total < rate * 0.4) { fail('errNoSpeech'); return; }
+      const all = new Float32Array(total);
+      let off = 0;
+      for (const c of chunks) { all.set(c, off); off += c.length; }
+      const frame = state.stream ? grabFrame() : null; // кадрды сұрақ айтылған сәтте аламыз
+
+      setBusy(true);
+      setStatus(T().thinking);
+      startThinkingTone();
+      const res = await transcribe(encodeWav16k(all, rate));
+      setBusy(false);
+      if (!res.text) {
+        const noSpeech = res.error === 'no_speech';
+        const quota = res.error === 'quota' || res.error === 'rate_limit';
+        fail(noSpeech ? 'errNoSpeech' : (quota ? 'errQuota' : 'errListen'));
+        return;
+      }
+      el.q.value = res.text;
+      recognize(null, frame);
+    };
+
+    rec = { finish };
+    micUi(true);
+    setStatus(T().listening);
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) { /* ignore */ }
+    beep(660, 0.07);
+    await sleep(220); // белгі дыбысы жазбаға түспесін
+    startedAt = performance.now();
+    lastVoice = startedAt;
+    active = true;
+    watch = setInterval(() => {
+      const now = performance.now();
+      if (spoke && now - lastVoice > 1500) finish();           // сөйлеп болды
+      else if (!spoke && now - startedAt > 8000) finish();     // ешкім сөйлемеді
+      else if (now - startedAt > 20000) finish();              // ең көбі 20 секунд
+    }, 120);
   }
 
   /* ---------- Басқару ---------- */
@@ -466,6 +745,7 @@
     state.lang = state.lang === 'kk' ? 'ru' : 'kk';
     try { localStorage.setItem('kk-lang', state.lang); } catch (_) { /* ignore */ }
     applyI18n();
+    if (rec) micUi(true);
     setStatus('');
     speak(T(effLang()).modeSpeech[state.mode], effLang());
   });
@@ -474,6 +754,7 @@
   el.start.addEventListener('click', async () => {
     el.start.hidden = true;
     state.started = true;
+    unlockPlayer();
     beep(660, 0.08);
     const eff = effLang();
     let intro = `${T(eff).welcome} ${T(eff).modeSpeech[state.mode]}`;
