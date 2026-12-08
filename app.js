@@ -610,16 +610,37 @@
     try { ctx = new AC(); if (ctx.resume) ctx.resume(); } catch (_) { setStatus(T().noSpeechRec); el.q.focus(); return; }
     let stream;
     let micErr = null;
+    let camPaused = false;
+    // iOS: аудио сессия «playback» болса, микрофон ашылмай InvalidStateError береді
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) { /* ignore */ }
+    const getMic = (c) => navigator.mediaDevices.getUserMedia(c);
+    const denied = (e) => e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
+      stream = await getMic({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
     } catch (e1) {
       micErr = e1;
-      // кейбір телефондар қосымша параметрлерді қабылдамайды — қарапайым сұраумен қайталаймыз
-      if (!(e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError'))) {
-        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); micErr = null; } catch (e2) { micErr = e2; }
+      if (!denied(e1)) {
+        // 2) қарапайым сұрау
+        try { stream = await getMic({ audio: true }); micErr = null; } catch (e2) { micErr = e2; }
+        // 3) камераны уақытша тоқтатып, микрофонды қайта ашамыз (iOS бір мезгілде екеуін ұстамайды)
+        if (!stream && !denied(micErr) && state.stream) {
+          try {
+            state.stream.getTracks().forEach((t) => t.stop());
+            camPaused = true;
+            await sleep(300);
+            stream = await getMic({ audio: true });
+            micErr = null;
+          } catch (e3) { micErr = e3; }
+        }
       }
+    }
+    if (camPaused) {
+      // камераны қайта қосамыз (микрофонның сәтті-сәтсіздігіне қарамастан)
+      const restore = () => startCamera();
+      if (!stream) await restore();
+      else { stream.__restoreCam = restore; }
     }
     if (!stream) {
       try { ctx.close(); } catch (__) { /* ignore */ }
@@ -669,6 +690,7 @@
       stream.getTracks().forEach((t) => t.stop());
       try { ctx.close(); } catch (_) { /* ignore */ }
       rec = null;
+      if (stream.__restoreCam) { try { await stream.__restoreCam(); } catch (_) { /* ignore */ } }
       micUi(false);
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
       beep(520, 0.07);

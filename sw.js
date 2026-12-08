@@ -1,6 +1,6 @@
 // Қарапайым service worker: қосымшаның қабығын желіден тыс ашуға мүмкіндік береді.
 // ЖИ сұраныстары (/api/) кэшке түспейді, әрқашан желі арқылы жүреді.
-const CACHE = 'komekshi-koz-v3';
+const CACHE = 'komekshi-koz-v4';
 const SHELL = [
   './',
   'index.html',
