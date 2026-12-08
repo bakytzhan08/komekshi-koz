@@ -609,13 +609,24 @@
     let ctx;
     try { ctx = new AC(); if (ctx.resume) ctx.resume(); } catch (_) { setStatus(T().noSpeechRec); el.q.focus(); return; }
     let stream;
+    let micErr = null;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
-    } catch (_) {
+    } catch (e1) {
+      micErr = e1;
+      // кейбір телефондар қосымша параметрлерді қабылдамайды — қарапайым сұраумен қайталаймыз
+      if (!(e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError'))) {
+        try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); micErr = null; } catch (e2) { micErr = e2; }
+      }
+    }
+    if (!stream) {
       try { ctx.close(); } catch (__) { /* ignore */ }
       fail('errMic');
+      // нақты себебін экранға шығарамыз (диагностика)
+      const nm = micErr && micErr.name ? micErr.name : 'unknown';
+      setStatus((T().errMic || '') + ' [' + nm + ']');
       return;
     }
 
