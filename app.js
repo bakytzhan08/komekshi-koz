@@ -568,16 +568,27 @@
   }
 
   /* ---------- Камера ---------- */
-  async function startCamera() {
+  // withMic: бірінші іске қосуда камера мен микрофонға рұқсатты бір сұраумен аламыз (iPhone-да бір сұрақ).
+  // Микрофон жолы бірден жабылады, ол тек рұқсат алу үшін; жазу кезінде қайта ашылады.
+  async function startCamera(withMic) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       el.camMsg.textContent = T().noCam;
       return false;
     }
+    const video = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
     try {
-      state.stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      });
+      let stream = null;
+      if (withMic) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video, audio: true });
+          stream.getAudioTracks().forEach((t) => { t.stop(); stream.removeTrack(t); });
+        } catch (e1) {
+          // рұқсат берілмесе, қайта сұрамаймыз; микрофон жоқ сияқты басқа қате болса, тек камераны ашамыз
+          if (e1 && (e1.name === 'NotAllowedError' || e1.name === 'SecurityError')) throw e1;
+          stream = null;
+        }
+      }
+      state.stream = stream || await navigator.mediaDevices.getUserMedia({ video, audio: false });
       el.cam.srcObject = state.stream;
       try { await el.cam.play(); } catch (_) { /* autoplay */ }
       el.camMsg.textContent = '';
@@ -1382,7 +1393,7 @@
       setStatus(T().noKkVoice);
     }
     speak(intro, eff); // басудың ішінде шақыру керек: iPhone дыбысты осылай ашады
-    await startCamera();
+    await startCamera(true);
     el.stage.focus({ preventScroll: true });
   });
 
