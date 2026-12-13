@@ -34,7 +34,7 @@
         read: 'Оқу режимі. Камераны жазуға бағыттаңыз, мен оқып беремін.',
         hand: 'Қолдағы зат режимі. Затты камераға жақын ұстаңыз, мен оның не екенін айтамын.',
         ask: 'Сұрақ режимі. Сұрағыңызды айтыңыз немесе жазыңыз.',
-        find: 'Іздеу режимі. Нені іздейтініңізді айтыңыз немесе жазыңыз, содан кейін камераны баяу айналдырып, түсіріңіз.',
+        find: 'Іздеу режимі. Нені іздейтініңізді айтыңыз немесе жазыңыз. Содан кейін камераны баяу бұрыңыз, мен өзім іздеймін.',
       },
       welcome: 'Көмекші Көз іске қосылды.',
       shoot: 'ТҮСІРУ',
@@ -71,6 +71,15 @@
       ready: 'Түсіру үшін камераға басыңыз.',
       tip: 'Түсіру үшін камераға бір рет басыңыз. Режимді ауыстыру үшін солға немесе оңға сипаңыз. Жауапты қайталау үшін мәтінді екі рет басыңыз немесе телефонды шайқаңыз.',
       findPlaceholder: 'Нені іздейміз? Мысалы: кілт',
+      scanning: 'Іздеудемін',
+      scanFor: 'Іздеу:',
+      scanStop: 'ТОҚТАТУ',
+      scanStopAria: 'Іздеуді тоқтату',
+      scanStart: 'Іздеп жатырмын. Камераны баяу бұрыңыз.',
+      scanMiss: 'Табылмады. Камераны басқа жаққа баяу бұрып, қайта басыңыз.',
+      scanStopped: 'Іздеу тоқтатылды.',
+      sec: 'с',
+      voiceSec: 'дауыс',
       findFirst: 'Алдымен нені іздейтініңізді айтыңыз немесе жазыңыз.',
       hintDim: 'Жарық аз, жауап дәл болмауы мүмкін.',
       hintBlur: 'Сурет бұлыңғыр немесе бос көрінеді, камераны қозғамай ұстаңыз.',
@@ -119,7 +128,7 @@
         read: 'Режим чтения. Направьте камеру на надпись, я прочитаю.',
         hand: 'Режим предмета в руке. Держите предмет ближе к камере, я скажу, что это.',
         ask: 'Режим вопроса. Задайте вопрос голосом или напишите.',
-        find: 'Режим поиска. Скажите или напишите, что ищете, затем медленно поводите камерой и снимите.',
+        find: 'Режим поиска. Скажите или напишите, что ищете. Затем медленно поводите камерой, я буду искать сам.',
       },
       welcome: 'Көмекші Көз запущен.',
       shoot: 'СНЯТЬ',
@@ -156,6 +165,15 @@
       ready: 'Коснитесь камеры, чтобы снять.',
       tip: 'Чтобы снять, коснитесь камеры один раз. Чтобы сменить режим, проведите влево или вправо. Чтобы повторить ответ, дважды коснитесь текста или потрясите телефон.',
       findPlaceholder: 'Что ищем? Например: ключ',
+      scanning: 'Ищу',
+      scanFor: 'Поиск:',
+      scanStop: 'СТОП',
+      scanStopAria: 'Остановить поиск',
+      scanStart: 'Ищу. Медленно поводите камерой.',
+      scanMiss: 'Не нашёл. Медленно поверните камеру в другую сторону и нажмите снова.',
+      scanStopped: 'Поиск остановлен.',
+      sec: 'с',
+      voiceSec: 'голос',
       findFirst: 'Сначала скажите или напишите, что нужно найти.',
       hintDim: 'Света мало, ответ может быть неточным.',
       hintBlur: 'Снимок выглядит размытым или пустым, держите камеру неподвижно.',
@@ -224,6 +242,8 @@
   // iPhone/iPad: әдепкі өшірулі (қосқанда рұқсат сұралады). Android мен басқаларда әдепкі қосулы.
   const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   state.shake = store.get('kk-shake', isIOS ? '0' : '1') === '1';
+
+  let scan = null; // белсенді іздеу («Қайда?»), қараңыз runScan
 
   const MAX_ITEMS = 10;
   const MAX_HISTORY = 10;
@@ -525,6 +545,7 @@
   }
 
   function setMode(mode, announce) {
+    if (mode !== state.mode) stopScan(false);
     if (mode !== state.mode) { // әр режимнің өз сұрағы бар: «іздеу» мен «сұрақ» араласпайды
       state.qBy[state.mode] = el.q.value;
       el.q.value = state.qBy[mode] || '';
@@ -574,14 +595,14 @@
   }
 
   /* ---------- Сурет алу ---------- */
-  function drawScaled(source, w, h) {
-    const scale = Math.min(1, 1024 / Math.max(w, h));
+  function drawScaled(source, w, h, maxSide) {
+    const scale = Math.min(1, (maxSide || 1024) / Math.max(w, h));
     el.grab.width = Math.max(1, Math.round(w * scale));
     el.grab.height = Math.max(1, Math.round(h * scale));
     el.grab.getContext('2d').drawImage(source, 0, 0, el.grab.width, el.grab.height);
   }
 
-  const jpegBase64 = () => el.grab.toDataURL('image/jpeg', 0.82).split(',')[1];
+  const jpegBase64 = (quality) => el.grab.toDataURL('image/jpeg', quality || 0.82).split(',')[1];
 
   // Кадр сапасы: орташа жарықтық пен анықтық (Лаплас операторының дисперсиясы)
   const DARK_MEAN = 20;   // осыдан қараңғы болса, жібермейміз
@@ -612,14 +633,15 @@
     return { mean: sum / (W * H), lap: n ? m2 / n - (m / n) * (m / n) : 0 };
   }
 
-  function grabFrame() {
+  // maxSide/quality: іздеуде кадр кішірек (640 px) болады, сонда жүктеу мен өңдеу жылдамырақ
+  function grabFrame(maxSide, quality) {
     const w = el.cam.videoWidth;
     const h = el.cam.videoHeight;
     if (!w || !h) return null;
-    drawScaled(el.cam, w, h);
+    drawScaled(el.cam, w, h, maxSide);
     const st = frameStats();
     return {
-      data: jpegBase64(),
+      data: jpegBase64(quality),
       dark: st.mean < DARK_MEAN,
       dim: st.mean >= DARK_MEAN && st.mean < DIM_MEAN,
       blur: st.lap < BLUR_LAP,
@@ -665,12 +687,14 @@
   }
 
   async function recognize(file, pre) {
+    if (scan) { stopScan(true); return; } // іздеу кезінде қайта басу оны тоқтатады
     if (state.busy || !state.started) return;
     const mode = state.mode;
     const question = el.q.value.trim().slice(0, mode === 'find' ? 100 : 300);
     if (mode === 'ask' && !question) { fail('askFirst'); return; }
     if (mode === 'find' && !question) { fail('findFirst'); return; }
     if (navigator.onLine === false) { fail('offline'); return; }
+    if (mode === 'find' && !file) { runScan(question); return; } // «Қайда?»: кадрларды өзі қайталап жібереді
 
     const hints = []; // кадр сапасы туралы ескертулер (жіберуге кедергі емес)
     let image;
@@ -699,6 +723,9 @@
 
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 45000);
+    const tAi = performance.now();
+    const sttMs = state.sttMs; // дауыспен тану уақыты (бар болса)
+    state.sttMs = 0;
     try {
       const r = await fetch('/api/describe', {
         method: 'POST',
@@ -707,7 +734,7 @@
           image,
           mode,
           lang: answerLang,
-          question: mode === 'ask' || mode === 'find' ? question : '',
+          question: mode === 'ask' ? question : '',
           notes: mode === 'read' ? [] : loadItems(),
         }),
         signal: ctrl.signal,
@@ -723,8 +750,8 @@
       state.last = { text: data.text, lang: answerLang };
       el.result.textContent = hintShown ? `${hintShown}\n${data.text}` : data.text;
       el.result.scrollTop = 0;
-      setStatus(data.model ? `${T().done} · ${data.model}` : T().done);
-      addHistory({ t: Date.now(), mode, q: mode === 'ask' || mode === 'find' ? question : '', text: data.text, lang: answerLang });
+      setStatus(timingStatus(data.model, performance.now() - tAi, sttMs));
+      addHistory({ t: Date.now(), mode, q: mode === 'ask' ? question : '', text: data.text, lang: answerLang });
       beep(660, 0.07);
       setTimeout(() => beep(990, 0.09), 90);
       speak(hintSpoken ? `${hintSpoken} ${data.text}` : data.text, answerLang);
@@ -733,6 +760,130 @@
     } finally {
       clearTimeout(timer);
       setBusy(false);
+    }
+  }
+
+  // Күй жолы: «Дайын · модель · 1.8 с (дауыс 1.1 с)». Жылдамдықты өлшеуге де көмектеседі
+  function timingStatus(model, aiMs, sttMs, extra) {
+    const t = T();
+    const sec = (ms) => `${(ms / 1000).toFixed(1)} ${t.sec}`;
+    let out = t.done;
+    if (model) out += ` · ${model}`;
+    if (extra) out += ` · ${extra}`;
+    out += ` · ${sec(aiMs)}`;
+    if (sttMs) out += ` (${t.voiceSec} ${sec(sttMs)})`;
+    return out;
+  }
+
+  /* ---------- «Қайда?»: іздеу циклі ----------
+     Бір кадр жиі жеткіліксіз, сондықтан басқанда қолданба камера кадрларын өзі қайталап жібереді,
+     ал сіз камераны баяу бұрасыз. Табылмаса, тек жеңіл дыбыс шығады (әр қадамда дауыстап айтпайды),
+     табылса, жауап дауыспен айтылады. Қайта басу іздеуді тоқтатады. */
+  const SCAN_MAX = 8;         // ең көбі 8 кадр
+  const SCAN_GAP = 1800;      // сұраныстардың басталуы арасындағы ең аз уақыт, мс (тегін квотаны үнемдеу)
+  const FOUND_RE = /^\s*["«]?\s*(Табылды|Нашёл|Нашел|Найден)/i;
+  function setScanUi(on) {
+    el.shoot.textContent = on ? T().scanStop : T().shoot;
+    el.shoot.setAttribute('aria-label', on ? T().scanStopAria : T().shootAria);
+    el.shoot.classList.toggle('scanning', on);
+    el.pick.disabled = on;
+  }
+
+  function stopScan(speakIt) {
+    if (!scan) return;
+    const me = scan;
+    me.stop = true;
+    if (me.ctrl) { try { me.ctrl.abort(); } catch (_) { /* ignore */ } }
+    scan = null;
+    setScanUi(false);
+    stopThinkingTone();
+    setStatus('');
+    if (speakIt) { el.result.textContent = T().scanStopped; speak(T(effLang()).scanStopped, effLang()); }
+  }
+
+  async function runScan(question) {
+    if (scan) return;
+    if (!state.stream) { fail('noCam'); return; }
+    const answerLang = effLang();
+    const me = { stop: false, ctrl: null };
+    scan = me;
+    stopSpeaking();
+    setScanUi(true);
+    beep(880, 0.08);
+    vibrate(40);
+    speak(T(answerLang).scanStart, answerLang); // қысқа, кэштеледі; табылса, бірден үзіледі
+    const t0 = performance.now();
+    const sttMs = state.sttMs;
+    state.sttMs = 0;
+    let tries = 0;
+    let netFails = 0;
+    try {
+      while (!me.stop && tries < SCAN_MAX) {
+        const startedAt = performance.now();
+        const g = grabFrame(640, 0.7);
+        tries++;
+        const msg = `${T().scanning} ${tries}/${SCAN_MAX}`;
+        setStatus(msg);
+        el.result.textContent = `${T().scanFor} «${question}»\n${msg}`;
+        if (!g || g.dark) {
+          if (tries === 1) { stopScan(false); fail('dark'); return; }
+          await sleep(500); // қараңғы кадр: сұраныс жібермейміз
+          continue;
+        }
+        const ctrl = new AbortController();
+        me.ctrl = ctrl;
+        const timer = setTimeout(() => ctrl.abort(), 12000);
+        let r = null;
+        let data = null;
+        try {
+          r = await fetch('/api/describe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: g.data, mode: 'find', lang: answerLang, question, notes: loadItems() }),
+            signal: ctrl.signal,
+          });
+          try { data = await r.json(); } catch (_) { /* JSON емес */ }
+        } catch (_) { r = null; } finally { clearTimeout(timer); }
+        if (me.stop) return;
+
+        if (r && r.ok && data && data.text) {
+          if (FOUND_RE.test(data.text)) {
+            state.last = { text: data.text, lang: answerLang };
+            el.result.textContent = data.text;
+            el.result.scrollTop = 0;
+            setStatus(timingStatus(data.model, performance.now() - t0, sttMs, `${tries}/${SCAN_MAX}`));
+            addHistory({ t: Date.now(), mode: 'find', q: question, text: data.text, lang: answerLang });
+            scan = null;
+            setScanUi(false);
+            beep(660, 0.07);
+            setTimeout(() => beep(990, 0.09), 90);
+            vibrate(80);
+            speak(data.text, answerLang);
+            return;
+          }
+          beep(330, 0.04, 0.05); // табылмады: жеңіл «тык»
+        } else {
+          const kind = data && data.error;
+          if (kind === 'quota' || kind === 'rate_limit' || kind === 'no_key' || kind === 'bad_key') {
+            stopScan(false); fail(ERR_KEYS[kind]); return;
+          }
+          netFails++;
+          if (netFails >= 3) { stopScan(false); fail('errServer'); return; }
+        }
+        const wait = SCAN_GAP - (performance.now() - startedAt);
+        if (wait > 0) await sleep(wait);
+      }
+      if (!me.stop) { // кадрлар біткен: табылмады
+        scan = null;
+        setScanUi(false);
+        beep(220, 0.12, 0.1);
+        el.result.textContent = T().scanMiss;
+        setStatus('');
+        state.last = { text: T(answerLang).scanMiss, lang: answerLang };
+        speak(T(answerLang).scanMiss, answerLang);
+      }
+    } finally {
+      if (scan === me) { scan = null; setScanUi(false); }
     }
   }
 
@@ -785,14 +936,14 @@
     b.textContent = on ? T().stop : T().mic;
   }
 
-  async function transcribe(wavBytes) {
+  async function transcribe(wavBytes, context) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 20000);
     try {
       const r = await fetch('/api/listen', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ audio: bytesToB64(wavBytes) }),
+        body: JSON.stringify({ audio: bytesToB64(wavBytes), context: context || '' }),
         signal: ctrl.signal,
       });
       let d = null;
@@ -807,6 +958,7 @@
     const o = opts && typeof opts.onText === 'function' ? opts : {};
     const btn = o.btn || el.mic;
     if (rec) { rec.finish(); return; } // екінші басу жазуды аяқтайды
+    if (scan) stopScan(false);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) {
       setStatus(T().noSpeechRec); (o.onText ? el.itemIn : el.q).focus(); return;
     }
@@ -861,6 +1013,8 @@
     let total = 0;
     let active = false;
     let spoke = false;
+    let voiceStart = 0; // дауыс басталған үлгі нөмірі
+    let voiceEnd = 0;   // дауыс аяқталған үлгі нөмірі
     let lastVoice = 0;
     let noise = 0;
     let frames = 0;
@@ -881,7 +1035,12 @@
       const level = Math.sqrt(sum / d.length);
       frames++;
       if (frames <= 3) { noise = Math.max(noise, level); return; }
-      if (level > Math.max(0.02, Math.min(noise * 2.5, 0.08))) { spoke = true; lastVoice = performance.now(); }
+      if (level > Math.max(0.02, Math.min(noise * 2.5, 0.08))) {
+        if (!spoke) voiceStart = total - d.length;
+        spoke = true;
+        lastVoice = performance.now();
+        voiceEnd = total;
+      }
     };
 
     let finished = false;
@@ -902,15 +1061,21 @@
       beep(520, 0.07);
 
       if (!spoke || total < rate * 0.4) { fail('errNoSpeech'); return; }
-      const all = new Float32Array(total);
+      const full = new Float32Array(total);
       let off = 0;
-      for (const c of chunks) { all.set(c, off); off += c.length; }
-      const frame = !o.onText && state.stream ? grabFrame() : null; // кадрды сұрақ айтылған сәтте аламыз
+      for (const c of chunks) { full.set(c, off); off += c.length; }
+      // Басы мен соңындағы үнсіздікті қиып тастаймыз: жүктеу мен тану жылдамырақ болады
+      const from = Math.max(0, voiceStart - Math.round(rate * 0.3));
+      const to = Math.min(total, voiceEnd + Math.round(rate * 0.4));
+      const all = to - from > rate * 0.2 ? full.subarray(from, to) : full;
+      const frame = !o.onText && state.mode !== 'find' && state.stream ? grabFrame() : null; // кадрды сұрақ айтылған сәтте аламыз
 
       setBusy(true);
       setStatus(T().thinking);
       startThinkingTone();
-      const res = await transcribe(encodeWav16k(all, rate));
+      const tStt = performance.now();
+      const res = await transcribe(encodeWav16k(all, rate), o.onText ? 'item' : state.mode);
+      state.sttMs = Math.round(performance.now() - tStt);
       setBusy(false);
       if (!res.text) {
         const noSpeech = res.error === 'no_speech';
@@ -934,7 +1099,7 @@
     active = true;
     watch = setInterval(() => {
       const now = performance.now();
-      if (spoke && now - lastVoice > 1500) finish();           // сөйлеп болды
+      if (spoke && now - lastVoice > 1100) finish();           // сөйлеп болды
       else if (!spoke && now - startedAt > 8000) finish();     // ешкім сөйлемеді
       else if (now - startedAt > 20000) finish();              // ең көбі 20 секунд
     }, 120);
@@ -1185,6 +1350,7 @@
   });
 
   el.langBtn.addEventListener('click', () => {
+    stopScan(false);
     state.lang = state.lang === 'kk' ? 'ru' : 'kk';
     try { localStorage.setItem('kk-lang', state.lang); } catch (_) { /* ignore */ }
     applyI18n();
@@ -1223,7 +1389,7 @@
   // Қосымша жасырылса, камера мен дауысты тоқтатамыз
   document.addEventListener('visibilitychange', () => {
     if (!state.started) return;
-    if (document.hidden) { stopSpeaking(); stopCamera(); } else if (!state.stream) { startCamera(); }
+    if (document.hidden) { stopScan(false); stopSpeaking(); stopCamera(); } else if (!state.stream) { startCamera(); }
   });
 
   applyFont();

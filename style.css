@@ -239,3 +239,6 @@ button { cursor: pointer; }
   .ask input, .mic { min-height: 46px; }
   .status { min-height: 1.1em; font-size: 14px; line-height: 1.1; }
 }
+
+/* «Қайда?» іздеу барысында үлкен батырма «тоқтату» болады */
+.shoot.scanning { background: var(--danger, #ff6b5f); color: #000; border-color: var(--danger, #ff6b5f); }
