@@ -63,6 +63,7 @@
       errKey: 'Сервер дұрыс бапталмаған. Әзірлеушіге хабарлаңыз.',
       errEmpty: 'Жауап шықпады. Қайта түсіріп көріңіз.',
       noKkVoice: 'Телефонда қазақ дауысы жоқ, сондықтан жауап орысша айтылады.',
+      ttsDown: 'Нейро-дауыс уақытша жауап бермеді, телефон дауысы қолданылады.',
       noSpeechRec: 'Бұл телефонда дауыспен енгізу жоқ, сұрақты жазыңыз.',
       errMic: 'Микрофонға рұқсат берілмеген. Браузер баптауларынан рұқсат беріңіз немесе сұрақты жазыңыз.',
       errNoSpeech: 'Дауыс естілмеді. Микрофон батырмасын басып, сұрағыңызды қайта айтыңыз.',
@@ -157,6 +158,7 @@
       errKey: 'Сервер настроен неверно. Сообщите разработчику.',
       errEmpty: 'Ответа нет. Попробуйте снять ещё раз.',
       noKkVoice: 'На телефоне нет казахского голоса, поэтому ответы озвучиваются по-русски.',
+      ttsDown: 'Нейро-голос временно не ответил, используется голос телефона.',
       noSpeechRec: 'На этом телефоне нет голосового ввода, напишите вопрос.',
       errMic: 'Нет доступа к микрофону. Разрешите доступ в настройках браузера или напишите вопрос.',
       errNoSpeech: 'Голос не слышно. Нажмите кнопку микрофона и повторите вопрос.',
@@ -290,8 +292,7 @@
   const ttsOn = () => Date.now() >= ttsOffUntil && navigator.onLine !== false;
 
   // Қазақ дауысы жоқ болса, жауап орысша сұралады және орысша айтылады (тек нейро-дауыс істемегенде).
-  const kkMissing = () => state.lang === 'kk' && !ttsOn() && voices.length > 0 && !hasVoice('kk');
-  const effLang = () => (kkMissing() ? 'ru' : state.lang);
+  const effLang = () => state.lang; // тіл ешқашан өздігінен ауыспайды: қазақша сұрасаң, қазақша жауап
 
   function splitText(text, max) {
     const parts = text.match(/[^.!?…\n]+[.!?…]*\s*/g) || [text];
@@ -404,8 +405,10 @@
     stopThinkingTone();
     if (!synth || !text) return Promise.resolve();
     try { synth.cancel(); } catch (_) { /* ignore */ }
-    const code = lang === 'kk' ? 'kk-KZ' : 'ru-RU';
-    const voice = findVoice(lang === 'kk' ? 'kk' : 'ru');
+    // Қазақ дауысы жоқ болса, орыс дауысы қазақ мәтінін (кириллица) оқиды: үнсіздіктен жақсы
+    const kkVoice = lang === 'kk' ? findVoice('kk') : null;
+    const voice = kkVoice || findVoice('ru');
+    const code = kkVoice ? 'kk-KZ' : 'ru-RU';
     const parts = splitText(text, 180);
     return new Promise((resolve) => {
       parts.forEach((part, i) => {
@@ -423,6 +426,7 @@
   async function speak(text, lang) {
     if (!text) return;
     halt();
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
     const token = playToken;
     if (ttsOn()) {
       const parts = splitText(text, 700);
@@ -434,8 +438,15 @@
           if (token !== playToken) return;
           next = i + 1 < parts.length ? fetchTts(parts[i + 1], lang) : null;
           if (next) next.catch(() => {});
-          const ok = await playBlob(blob, token);
+          let ok = await playBlob(blob, token);
           if (token !== playToken) return;
+          if (!ok) { // iPhone микрофоннан кейін дыбысты бір рет қайта ашу керек болады
+            unlockPlayer();
+            await sleep(250);
+            if (token !== playToken) return;
+            ok = await playBlob(blob, token);
+            if (token !== playToken) return;
+          }
           if (!ok) throw new Error('play');
           done = i + 1;
         }
@@ -445,9 +456,10 @@
         if (token !== playToken) return;
         ttsFails++;
         if (ttsFails >= 2) {
-          ttsOffUntil = Date.now() + 120000;
-          if (kkMissing()) setStatus(T().noKkVoice);
+          ttsOffUntil = Date.now() + 20000; // қысқа үзіліс, содан кейін нейро-дауысты қайта сынаймыз
+          ttsFails = 0;
         }
+        if (lang === 'kk' && !hasVoice('kk')) setStatus(T().ttsDown);
         await speakBrowser(parts.slice(done).join(' '), lang);
         return;
       }
@@ -552,6 +564,7 @@
     }
     state.mode = mode;
     renderMode();
+    if (state.started) checkCamera();
     if (announce) { beep(660, 0.07); speak(T(effLang()).modeSpeech[mode], effLang()); }
   }
 
@@ -575,6 +588,7 @@
       el.camMsg.textContent = T().noCam;
       return false;
     }
+    stopCamera(); // ескі ағын қалып қоймасын
     const video = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
     try {
       let stream = null;
@@ -590,6 +604,7 @@
       }
       state.stream = stream || await navigator.mediaDevices.getUserMedia({ video, audio: false });
       el.cam.srcObject = state.stream;
+      watchCamera(state.stream);
       try { await el.cam.play(); } catch (_) { /* autoplay */ }
       el.camMsg.textContent = '';
       return true;
@@ -601,8 +616,38 @@
   }
 
   function stopCamera() {
-    if (state.stream) { state.stream.getTracks().forEach((tr) => tr.stop()); state.stream = null; }
+    if (state.stream) { state.stream.getTracks().forEach((tr) => { tr.onended = null; tr.onmute = null; tr.stop(); }); state.stream = null; }
     el.cam.srcObject = null;
+  }
+
+  /* Камера қатып қалмауы үшін: iPhone микрофон, дыбыс не режим ауысқанда видеоны тоқтатып қоюы мүмкін.
+     Жолды тексеріп, қажет болса камераны өздігінен қайта қосамыз. */
+  let camChecking = false;
+  function watchCamera(stream) {
+    const tr = stream.getVideoTracks()[0];
+    if (!tr) return;
+    tr.onended = () => { if (state.started && !document.hidden && state.stream === stream) checkCamera(true); };
+    tr.onmute = () => { setTimeout(() => { if (state.stream === stream) checkCamera(); }, 1500); };
+  }
+
+  async function checkCamera(force, quick) {
+    if (!state.started || document.hidden || camChecking) return true;
+    camChecking = true;
+    try {
+      const tr = state.stream && state.stream.getVideoTracks()[0];
+      let ok = !force && !!tr && tr.readyState === 'live' && !tr.muted;
+      if (ok && el.cam.paused) { try { await el.cam.play(); } catch (_) { /* ignore */ } }
+      if (ok && quick && el.cam.readyState >= 2 && !el.cam.paused) return true; // түсіру алдында жылдам тексеру
+      if (ok && el.cam.readyState >= 2) { // кадрлар жүріп жатыр ма?
+        const t0 = el.cam.currentTime;
+        await sleep(350);
+        if (!el.cam.paused && el.cam.currentTime === t0) ok = false;
+      } else if (ok) {
+        ok = false;
+      }
+      if (ok) return true;
+      return await startCamera();
+    } finally { camChecking = false; }
   }
 
   /* ---------- Сурет алу ---------- */
@@ -714,6 +759,7 @@
         image = await imageFromFile(file);
       } else {
         if (!pre && !state.stream) { fail('noCam'); return; }
+        if (!pre && !(await checkCamera(false, true))) { fail('noCam'); return; }
         const g = pre || grabFrame();
         if (!g) { fail('noCam'); return; }
         if (g.dark) { fail('dark'); return; }
@@ -814,7 +860,7 @@
 
   async function runScan(question) {
     if (scan) return;
-    if (!state.stream) { fail('noCam'); return; }
+    if (!state.stream || !(await checkCamera(false, true))) { fail('noCam'); return; }
     const answerLang = effLang();
     const me = { stop: false, ctrl: null };
     scan = me;
@@ -1013,6 +1059,8 @@
     }
     if (!stream) {
       try { ctx.close(); } catch (__) { /* ignore */ }
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (__) { /* ignore */ }
+      checkCamera();
       fail('errMic');
       // нақты себебін экранға шығарамыз (диагностика)
       const nm = micErr && micErr.name ? micErr.name : 'unknown';
@@ -1070,6 +1118,7 @@
       micUi(false, btn);
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
       beep(520, 0.07);
+      setTimeout(() => checkCamera(), 400); // микрофон жабылған соң камера қатпағанын тексереміз
 
       if (!spoke || total < rate * 0.4) { fail('errNoSpeech'); return; }
       const full = new Float32Array(total);
@@ -1388,10 +1437,6 @@
       intro += ` ${tutorialText(eff)}`;
       store.set('kk-onboarded', '1');
     }
-    if (kkMissing()) {
-      intro += ` ${T('ru').noKkVoice}`;
-      setStatus(T().noKkVoice);
-    }
     speak(intro, eff); // басудың ішінде шақыру керек: iPhone дыбысты осылай ашады
     await startCamera(true);
     el.stage.focus({ preventScroll: true });
@@ -1400,8 +1445,10 @@
   // Қосымша жасырылса, камера мен дауысты тоқтатамыз
   document.addEventListener('visibilitychange', () => {
     if (!state.started) return;
-    if (document.hidden) { stopScan(false); stopSpeaking(); stopCamera(); } else if (!state.stream) { startCamera(); }
+    if (document.hidden) { stopScan(false); stopSpeaking(); stopCamera(); } else { checkCamera(!state.stream); }
   });
+
+  el.cam.addEventListener('pause', () => { if (state.started && !document.hidden && state.stream) setTimeout(() => checkCamera(), 400); });
 
   applyFont();
   applyI18n();
