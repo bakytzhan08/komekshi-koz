@@ -12,6 +12,14 @@
     askBox: $('askBox'), q: $('q'), mic: $('micBtn'), shoot: $('shoot'), result: $('result'),
     repeat: $('repeat'), stop: $('stop'), pick: $('pick'), file: $('file'),
     status: $('status'), tip: $('tip'), grab: $('grab'),
+    menuBtn: $('menuBtn'), panel: $('panel'), panelTitle: $('panelTitle'), panelClose: $('panelClose'),
+    speedTitle: $('speedTitle'), speedDown: $('speedDown'), speedVal: $('speedVal'), speedUp: $('speedUp'),
+    fontTitle: $('fontTitle'), fontDown: $('fontDown'), fontVal: $('fontVal'), fontUp: $('fontUp'),
+    shakeTitle: $('shakeTitle'), shakeBtn: $('shakeBtn'),
+    itemsTitle: $('itemsTitle'), itemsHint: $('itemsHint'), itemIn: $('itemIn'), itemMic: $('itemMic'),
+    itemAdd: $('itemAdd'), itemList: $('itemList'),
+    histTitle: $('histTitle'), histList: $('histList'), histClear: $('histClear'),
+    tutorialBtn: $('tutorialBtn'), panelStatus: $('panelStatus'),
   };
 
   /* ---------- Мәтіндер (қазақша / орысша) ---------- */
@@ -20,12 +28,13 @@
       langLabel: 'ҚАЗ',
       langAria: 'Тіл: қазақша. Орысшаға ауыстыру үшін басыңыз',
       start: 'Бастау үшін экранның кез келген жеріне басыңыз',
-      modes: { describe: 'Сипаттау', read: 'Оқу', hand: 'Қолдағы зат', ask: 'Сұрақ' },
+      modes: { describe: 'Сипаттау', read: 'Оқу', hand: 'Қолдағы зат', ask: 'Сұрақ', find: 'Қайда?' },
       modeSpeech: {
         describe: 'Сипаттау режимі. Камераны алдыңызға бағыттаңыз, мен не бар екенін айтамын.',
         read: 'Оқу режимі. Камераны жазуға бағыттаңыз, мен оқып беремін.',
         hand: 'Қолдағы зат режимі. Затты камераға жақын ұстаңыз, мен оның не екенін айтамын.',
         ask: 'Сұрақ режимі. Сұрағыңызды айтыңыз немесе жазыңыз.',
+        find: 'Іздеу режимі. Нені іздейтініңізді айтыңыз немесе жазыңыз, содан кейін камераны баяу айналдырып, түсіріңіз.',
       },
       welcome: 'Көмекші Көз іске қосылды.',
       shoot: 'ТҮСІРУ',
@@ -60,18 +69,57 @@
       errListen: 'Дауысты тани алмадым. Қайталап айтыңыз немесе сұрақты жазыңыз.',
       heard: 'Сұрақ',
       ready: 'Түсіру үшін камераға басыңыз.',
-      tip: 'Түсіру үшін камераға бір рет басыңыз. Режимді ауыстыру үшін солға немесе оңға сипаңыз. Жауапты қайталау үшін мәтінді екі рет басыңыз.',
+      tip: 'Түсіру үшін камераға бір рет басыңыз. Режимді ауыстыру үшін солға немесе оңға сипаңыз. Жауапты қайталау үшін мәтінді екі рет басыңыз немесе телефонды шайқаңыз.',
+      findPlaceholder: 'Нені іздейміз? Мысалы: кілт',
+      findFirst: 'Алдымен нені іздейтініңізді айтыңыз немесе жазыңыз.',
+      hintDim: 'Жарық аз, жауап дәл болмауы мүмкін.',
+      hintBlur: 'Сурет бұлыңғыр немесе бос көрінеді, камераны қозғамай ұстаңыз.',
+      menu: 'Мәзір',
+      menuAria: 'Баптаулар мәзірін ашу',
+      panelTitle: 'Баптаулар',
+      close: 'Жабу',
+      speedTitle: 'Дауыс жылдамдығы',
+      slower: 'Баяуырақ',
+      faster: 'Жылдамырақ',
+      speedLabel: 'Жылдамдық:',
+      speedNames: ['өте баяу', 'баяу', 'қалыпты', 'жылдам', 'өте жылдам'],
+      fontTitle: 'Мәтін өлшемі',
+      smaller: 'Кішірек',
+      bigger: 'Үлкенірек',
+      fontNames: ['кішкентай', 'қалыпты', 'үлкен', 'өте үлкен', 'ең үлкен'],
+      shakeTitle: 'Шайқап қайталау',
+      shakeOn: 'қосулы',
+      shakeOff: 'өшірулі',
+      shakeDenied: 'Шайқауды қосу мүмкін болмады. Баптаулар, Safari, «Қозғалыс пен бағдар» бөлімінен рұқсат беріңіз.',
+      itemsTitle: 'Менің заттарым',
+      itemsHint: 'Затыңызды сипаттаңыз, мысалы: «қызыл қорап менің дәрім». Қолданба оны кейін тануға тырысады.',
+      itemPlaceholder: 'Мысалы: көк кружка менікі',
+      itemAdd: 'Қосу',
+      itemDel: 'Жою',
+      itemsEmpty: 'Әзірге зат жоқ.',
+      itemsFull: 'Ең көбі 10 зат. Алдымен біреуін жойыңыз.',
+      itemAdded: 'Қосылды.',
+      itemDeleted: 'Жойылды.',
+      histTitle: 'Соңғы жауаптар',
+      histEmpty: 'Әзірге жауап жоқ.',
+      histClear: 'Тарихты тазалау',
+      histCleared: 'Тарих тазаланды.',
+      tutorialBtn: 'Нұсқаулықты тыңдау',
+      tutorialA: 'Камераны жоғары ұстаңыз, жарық жақсы болсын. Түсіру үшін экранның ортасына бір рет басыңыз. Режимді ауыстыру үшін солға немесе оңға сипаңыз.',
+      tutorialShake: 'Жауапты қайталау үшін телефонды шайқаңыз.',
+      tutorialMenu: 'Баптаулар мәзірі жоғарғы оң жақта.',
     },
     ru: {
       langLabel: 'РУС',
       langAria: 'Язык: русский. Нажмите, чтобы переключить на казахский',
       start: 'Чтобы начать, нажмите в любом месте экрана',
-      modes: { describe: 'Описание', read: 'Чтение', hand: 'Предмет в руке', ask: 'Вопрос' },
+      modes: { describe: 'Описание', read: 'Чтение', hand: 'Предмет в руке', ask: 'Вопрос', find: 'Где?' },
       modeSpeech: {
         describe: 'Режим описания. Направьте камеру перед собой, я расскажу, что там.',
         read: 'Режим чтения. Направьте камеру на надпись, я прочитаю.',
         hand: 'Режим предмета в руке. Держите предмет ближе к камере, я скажу, что это.',
         ask: 'Режим вопроса. Задайте вопрос голосом или напишите.',
+        find: 'Режим поиска. Скажите или напишите, что ищете, затем медленно поводите камерой и снимите.',
       },
       welcome: 'Көмекші Көз запущен.',
       shoot: 'СНЯТЬ',
@@ -106,20 +154,87 @@
       errListen: 'Не удалось распознать голос. Повторите ещё раз или напишите вопрос.',
       heard: 'Вопрос',
       ready: 'Коснитесь камеры, чтобы снять.',
-      tip: 'Чтобы снять, коснитесь камеры один раз. Чтобы сменить режим, проведите влево или вправо. Чтобы повторить ответ, дважды коснитесь текста.',
+      tip: 'Чтобы снять, коснитесь камеры один раз. Чтобы сменить режим, проведите влево или вправо. Чтобы повторить ответ, дважды коснитесь текста или потрясите телефон.',
+      findPlaceholder: 'Что ищем? Например: ключ',
+      findFirst: 'Сначала скажите или напишите, что нужно найти.',
+      hintDim: 'Света мало, ответ может быть неточным.',
+      hintBlur: 'Снимок выглядит размытым или пустым, держите камеру неподвижно.',
+      menu: 'Меню',
+      menuAria: 'Открыть меню настроек',
+      panelTitle: 'Настройки',
+      close: 'Закрыть',
+      speedTitle: 'Скорость голоса',
+      slower: 'Медленнее',
+      faster: 'Быстрее',
+      speedLabel: 'Скорость:',
+      speedNames: ['очень медленно', 'медленно', 'обычно', 'быстро', 'очень быстро'],
+      fontTitle: 'Размер текста',
+      smaller: 'Меньше',
+      bigger: 'Крупнее',
+      fontNames: ['маленький', 'обычный', 'крупный', 'очень крупный', 'самый крупный'],
+      shakeTitle: 'Повтор встряхиванием',
+      shakeOn: 'включено',
+      shakeOff: 'выключено',
+      shakeDenied: 'Не удалось включить встряхивание. Разрешите доступ в Настройки, Safari, «Движение и ориентация».',
+      itemsTitle: 'Мои вещи',
+      itemsHint: 'Опишите вещь, например: «красная коробка это моё лекарство». Приложение постарается узнать её позже.',
+      itemPlaceholder: 'Например: синяя кружка моя',
+      itemAdd: 'Добавить',
+      itemDel: 'Удалить',
+      itemsEmpty: 'Пока нет вещей.',
+      itemsFull: 'Не больше 10 вещей. Сначала удалите одну.',
+      itemAdded: 'Добавлено.',
+      itemDeleted: 'Удалено.',
+      histTitle: 'Последние ответы',
+      histEmpty: 'Пока нет ответов.',
+      histClear: 'Очистить историю',
+      histCleared: 'История очищена.',
+      tutorialBtn: 'Послушать подсказки',
+      tutorialA: 'Держите камеру повыше, чтобы было хорошее освещение. Чтобы снять, один раз коснитесь середины экрана. Чтобы сменить режим, проведите влево или вправо.',
+      tutorialShake: 'Чтобы повторить ответ, потрясите телефон.',
+      tutorialMenu: 'Меню настроек в правом верхнем углу.',
     },
   };
 
-  const ORDER = ['describe', 'read', 'hand', 'ask'];
+  const ORDER = ['describe', 'read', 'hand', 'ask', 'find'];
+  const SPEEDS = [0.8, 0.9, 1, 1.2, 1.4];   // дауыс жылдамдығы
+  const FONTS = [20, 24, 30, 36, 44];       // жауап мәтінінің өлшемі, px
   const state = {
     lang: 'kk', mode: 'describe', started: false, busy: false,
     stream: null, last: null, rate: 0.95,
+    speedIdx: 2, fontIdx: 1, shake: true, qBy: {},
   };
 
-  try {
-    const saved = localStorage.getItem('kk-lang');
+  /* Баптаулар телефонда сақталады (localStorage). Сақтау жоқ болса да қолданба жұмыс істейді. */
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (_) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* ignore */ } },
+  };
+  const loadJson = (k, d) => { try { const v = JSON.parse(store.get(k, '')); return v === null || v === undefined ? d : v; } catch (_) { return d; } };
+  const clampIdx = (v, max, d) => { const n = parseInt(v, 10); return Number.isInteger(n) && n >= 0 && n <= max ? n : d; };
+
+  {
+    const saved = store.get('kk-lang', '');
     if (saved === 'kk' || saved === 'ru') state.lang = saved;
-  } catch (_) { /* сақтау жоқ болса да жұмыс істейді */ }
+    state.speedIdx = clampIdx(store.get('kk-speed', '2'), SPEEDS.length - 1, 2);
+    state.fontIdx = clampIdx(store.get('kk-font', '1'), FONTS.length - 1, 1);
+  }
+  // iPhone қозғалыс сенсорына рұқсатты тек пайдаланушы өзі қосқанда сұрайды, сондықтан онда әдепкі: өшірулі
+  const needsMotionPerm = () => typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
+  // iPhone/iPad: әдепкі өшірулі (қосқанда рұқсат сұралады). Android мен басқаларда әдепкі қосулы.
+  const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  state.shake = store.get('kk-shake', isIOS ? '0' : '1') === '1';
+
+  const MAX_ITEMS = 10;
+  const MAX_HISTORY = 10;
+  const loadItems = () => {
+    const a = loadJson('kk-items', []);
+    return Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.slice(0, 80)).slice(0, MAX_ITEMS) : [];
+  };
+  const loadHistory = () => {
+    const a = loadJson('kk-history', []);
+    return Array.isArray(a) ? a.filter((h) => h && typeof h.text === 'string').slice(0, MAX_HISTORY) : [];
+  };
 
   const T = (lang) => I18N[lang || state.lang];
 
@@ -179,6 +294,18 @@
     try { player.src = SILENT; const p = player.play(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ }
   }
 
+  // Дауыс жылдамдығы: дыбыс биіктігі өзгермей, тек қарқыны өзгереді
+  function applySpeed() {
+    const r = SPEEDS[state.speedIdx];
+    try {
+      player.defaultPlaybackRate = r;
+      player.playbackRate = r;
+      player.preservesPitch = true;
+      player.webkitPreservesPitch = true;
+    } catch (_) { /* ignore */ }
+  }
+  applySpeed();
+
   let playToken = 0;
   let playDone = null;
   let curUrl = null;
@@ -201,6 +328,7 @@
       player.onended = () => { playDone = null; resolve(true); };
       player.onerror = () => { playDone = null; resolve(false); };
       player.src = curUrl;
+      applySpeed();
       stopThinkingTone();
       const p = player.play();
       if (p && p.catch) p.catch(() => { playDone = null; resolve(false); });
@@ -264,7 +392,7 @@
         const u = new SpeechSynthesisUtterance(part);
         u.lang = code;
         if (voice) u.voice = voice;
-        u.rate = state.rate;
+        u.rate = Math.min(2, state.rate * SPEEDS[state.speedIdx]);
         if (i === parts.length - 1) { u.onend = resolve; }
         u.onerror = () => { if (i === parts.length - 1) resolve(); };
         try { synth.speak(u); } catch (_) { resolve(); }
@@ -361,16 +489,46 @@
     el.mic.textContent = t.mic;
     el.mic.setAttribute('aria-label', t.micAria);
     el.tip.textContent = t.tip;
+    el.menuBtn.textContent = t.menu;
+    el.menuBtn.setAttribute('aria-label', t.menuAria);
+    el.panelTitle.textContent = t.panelTitle;
+    el.panelClose.textContent = t.close;
+    el.speedTitle.textContent = t.speedTitle;
+    el.speedDown.textContent = t.slower;
+    el.speedUp.textContent = t.faster;
+    el.fontTitle.textContent = t.fontTitle;
+    el.fontDown.textContent = t.smaller;
+    el.fontUp.textContent = t.bigger;
+    el.shakeTitle.textContent = t.shakeTitle;
+    el.itemsTitle.textContent = t.itemsTitle;
+    el.itemsHint.textContent = t.itemsHint;
+    el.itemIn.placeholder = t.itemPlaceholder;
+    el.itemIn.setAttribute('aria-label', t.itemPlaceholder);
+    el.itemMic.textContent = t.mic;
+    el.itemMic.setAttribute('aria-label', t.micAria);
+    el.itemAdd.textContent = t.itemAdd;
+    el.histTitle.textContent = t.histTitle;
+    el.histClear.textContent = t.histClear;
+    el.tutorialBtn.textContent = t.tutorialBtn;
+    renderPanel();
+    renderMode();
   }
 
   function renderMode() {
     el.modes.querySelectorAll('button').forEach((b) => {
       b.setAttribute('aria-selected', String(b.dataset.mode === state.mode));
     });
-    el.askBox.hidden = state.mode !== 'ask';
+    el.askBox.hidden = state.mode !== 'ask' && state.mode !== 'find';
+    el.q.placeholder = state.mode === 'find' ? T().findPlaceholder : T().askPlaceholder;
+    el.q.setAttribute('aria-label', el.q.placeholder);
+    el.q.maxLength = state.mode === 'find' ? 100 : 300;
   }
 
   function setMode(mode, announce) {
+    if (mode !== state.mode) { // әр режимнің өз сұрағы бар: «іздеу» мен «сұрақ» араласпайды
+      state.qBy[state.mode] = el.q.value;
+      el.q.value = state.qBy[mode] || '';
+    }
     state.mode = mode;
     renderMode();
     if (announce) { beep(660, 0.07); speak(T(effLang()).modeSpeech[mode], effLang()); }
@@ -425,15 +583,33 @@
 
   const jpegBase64 = () => el.grab.toDataURL('image/jpeg', 0.82).split(',')[1];
 
-  function averageBrightness() {
-    const s = document.createElement('canvas');
-    s.width = 16; s.height = 16;
-    const c = s.getContext('2d');
-    c.drawImage(el.grab, 0, 0, 16, 16);
-    const d = c.getImageData(0, 0, 16, 16).data;
+  // Кадр сапасы: орташа жарықтық пен анықтық (Лаплас операторының дисперсиясы)
+  const DARK_MEAN = 20;   // осыдан қараңғы болса, жібермейміз
+  const DIM_MEAN = 50;    // осыдан қараңғы болса, ескертеміз
+  const BLUR_LAP = 60;    // осыдан төмен болса, «бұлыңғыр» деп ескертеміз (тек ескерту)
+  function frameStats() {
+    const W = 128;
+    const H = Math.max(8, Math.round((W * el.grab.height) / el.grab.width));
+    const sc = document.createElement('canvas');
+    sc.width = W; sc.height = H;
+    const c = sc.getContext('2d');
+    c.drawImage(el.grab, 0, 0, W, H);
+    const d = c.getImageData(0, 0, W, H).data;
+    const g = new Float32Array(W * H);
     let sum = 0;
-    for (let i = 0; i < d.length; i += 4) { sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; }
-    return sum / (d.length / 4);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+      const v = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      g[j] = v; sum += v;
+    }
+    let n = 0; let m = 0; let m2 = 0;
+    for (let y = 1; y < H - 1; y++) {
+      for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x;
+        const l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - W] - g[i + W];
+        n++; m += l; m2 += l * l;
+      }
+    }
+    return { mean: sum / (W * H), lap: n ? m2 / n - (m / n) * (m / n) : 0 };
   }
 
   function grabFrame() {
@@ -441,7 +617,14 @@
     const h = el.cam.videoHeight;
     if (!w || !h) return null;
     drawScaled(el.cam, w, h);
-    return { data: jpegBase64(), dark: averageBrightness() < 14 };
+    const st = frameStats();
+    return {
+      data: jpegBase64(),
+      dark: st.mean < DARK_MEAN,
+      dim: st.mean >= DARK_MEAN && st.mean < DIM_MEAN,
+      blur: st.lap < BLUR_LAP,
+      stats: st,
+    };
   }
 
   async function imageFromFile(file) {
@@ -475,12 +658,21 @@
     say(key);
   }
 
+  function addHistory(entry) {
+    const list = loadHistory();
+    list.unshift(entry);
+    store.set('kk-history', JSON.stringify(list.slice(0, MAX_HISTORY)));
+  }
+
   async function recognize(file, pre) {
     if (state.busy || !state.started) return;
-    const question = el.q.value.trim().slice(0, 300);
-    if (state.mode === 'ask' && !question) { fail('askFirst'); return; }
+    const mode = state.mode;
+    const question = el.q.value.trim().slice(0, mode === 'find' ? 100 : 300);
+    if (mode === 'ask' && !question) { fail('askFirst'); return; }
+    if (mode === 'find' && !question) { fail('findFirst'); return; }
     if (navigator.onLine === false) { fail('offline'); return; }
 
+    const hints = []; // кадр сапасы туралы ескертулер (жіберуге кедергі емес)
     let image;
     try {
       if (file) {
@@ -490,6 +682,8 @@
         const g = pre || grabFrame();
         if (!g) { fail('noCam'); return; }
         if (g.dark) { fail('dark'); return; }
+        if (g.dim) hints.push('hintDim');
+        if (g.blur) hints.push('hintBlur');
         image = g.data;
       }
     } catch (_) { fail('errServer'); return; }
@@ -510,7 +704,11 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          image, mode: state.mode, lang: answerLang, question: state.mode === 'ask' ? question : '',
+          image,
+          mode,
+          lang: answerLang,
+          question: mode === 'ask' || mode === 'find' ? question : '',
+          notes: mode === 'read' ? [] : loadItems(),
         }),
         signal: ctrl.signal,
       });
@@ -520,12 +718,16 @@
         fail(ERR_KEYS[data && data.error] || 'errServer');
         return;
       }
+      const hintShown = hints.map((k) => T()[k]).join(' ');
+      const hintSpoken = hints.map((k) => T(answerLang)[k]).join(' ');
       state.last = { text: data.text, lang: answerLang };
-      el.result.textContent = data.text;
+      el.result.textContent = hintShown ? `${hintShown}\n${data.text}` : data.text;
+      el.result.scrollTop = 0;
       setStatus(data.model ? `${T().done} · ${data.model}` : T().done);
+      addHistory({ t: Date.now(), mode, q: mode === 'ask' || mode === 'find' ? question : '', text: data.text, lang: answerLang });
       beep(660, 0.07);
       setTimeout(() => beep(990, 0.09), 90);
-      speak(data.text, answerLang);
+      speak(hintSpoken ? `${hintSpoken} ${data.text}` : data.text, answerLang);
     } catch (_) {
       fail('errServer');
     } finally {
@@ -577,9 +779,10 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  function micUi(on) {
-    el.mic.classList.toggle('on', on);
-    el.mic.textContent = on ? T().stop : T().mic;
+  function micUi(on, btn) {
+    const b = btn || el.mic;
+    b.classList.toggle('on', on);
+    b.textContent = on ? T().stop : T().mic;
   }
 
   async function transcribe(wavBytes) {
@@ -599,15 +802,18 @@
     } catch (_) { return { error: 'network' }; } finally { clearTimeout(timer); }
   }
 
-  async function listen() {
+  // opts.onText: мәтінді басқа жерге беру керек болса (мысалы, «Менің заттарым»); opts.btn: микрофон батырмасы
+  async function listen(opts) {
+    const o = opts && typeof opts.onText === 'function' ? opts : {};
+    const btn = o.btn || el.mic;
     if (rec) { rec.finish(); return; } // екінші басу жазуды аяқтайды
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !AC) {
-      setStatus(T().noSpeechRec); el.q.focus(); return;
+      setStatus(T().noSpeechRec); (o.onText ? el.itemIn : el.q).focus(); return;
     }
     if (state.busy) return;
     halt();
     let ctx;
-    try { ctx = new AC(); if (ctx.resume) ctx.resume(); } catch (_) { setStatus(T().noSpeechRec); el.q.focus(); return; }
+    try { ctx = new AC(); if (ctx.resume) ctx.resume(); } catch (_) { setStatus(T().noSpeechRec); (o.onText ? el.itemIn : el.q).focus(); return; }
     let stream;
     let micErr = null;
     let camPaused = false;
@@ -691,7 +897,7 @@
       try { ctx.close(); } catch (_) { /* ignore */ }
       rec = null;
       if (stream.__restoreCam) { try { await stream.__restoreCam(); } catch (_) { /* ignore */ } }
-      micUi(false);
+      micUi(false, btn);
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
       beep(520, 0.07);
 
@@ -699,7 +905,7 @@
       const all = new Float32Array(total);
       let off = 0;
       for (const c of chunks) { all.set(c, off); off += c.length; }
-      const frame = state.stream ? grabFrame() : null; // кадрды сұрақ айтылған сәтте аламыз
+      const frame = !o.onText && state.stream ? grabFrame() : null; // кадрды сұрақ айтылған сәтте аламыз
 
       setBusy(true);
       setStatus(T().thinking);
@@ -712,12 +918,13 @@
         fail(noSpeech ? 'errNoSpeech' : (quota ? 'errQuota' : 'errListen'));
         return;
       }
+      if (o.onText) { stopThinkingTone(); setStatus(''); o.onText(res.text); return; }
       el.q.value = res.text;
       recognize(null, frame);
     };
 
-    rec = { finish };
-    micUi(true);
+    rec = { finish, btn };
+    micUi(true, btn);
     setStatus(T().listening);
     try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) { /* ignore */ }
     beep(660, 0.07);
@@ -732,6 +939,209 @@
       else if (now - startedAt > 20000) finish();              // ең көбі 20 секунд
     }, 120);
   }
+
+  /* ---------- Шайқап қайталау ----------
+     Телефонды шайқасаңыз, соңғы жауап қайта айтылады. Android-та рұқсат керек емес.
+     iPhone-да қозғалыс сенсорына рұқсатты тек пайдаланушы өзі қосқанда (батырманы басқанда) сұраймыз. */
+  let motionReady = false;
+  let shakePeaks = [];
+  let lastPeak = 0;
+  let lastShake = 0;
+  function onMotion(e) {
+    if (!state.shake || !state.started || rec || state.busy) return;
+    const a = e && e.accelerationIncludingGravity;
+    if (!a) return;
+    const mag = Math.sqrt((a.x || 0) ** 2 + (a.y || 0) ** 2 + (a.z || 0) ** 2);
+    if (Math.abs(mag - 9.81) < 16) return;      // жүру немесе қолды қозғау жеткіліксіз, күшті сілку керек
+    const now = Date.now();
+    if (now - lastPeak < 140) return;            // бір сілкіністі бір рет санаймыз
+    lastPeak = now;
+    shakePeaks = shakePeaks.filter((t) => now - t < 1200);
+    shakePeaks.push(now);
+    if (shakePeaks.length >= 3 && now - lastShake > 3000) {
+      lastShake = now;
+      shakePeaks = [];
+      vibrate(60);
+      repeatAnswer();
+    }
+  }
+  function enableMotion() {
+    if (typeof DeviceMotionEvent === 'undefined') return Promise.resolve(false);
+    const attach = () => {
+      if (!motionReady) { window.addEventListener('devicemotion', onMotion); motionReady = true; }
+      return true;
+    };
+    if (isIOS && needsMotionPerm()) { // тек iPhone/iPad-та рұқсат сұралады
+      return DeviceMotionEvent.requestPermission().then((r) => (r === 'granted' ? attach() : false)).catch(() => false);
+    }
+    return Promise.resolve(attach());
+  }
+
+  const tutorialText = (lang) => {
+    const t = T(lang);
+    return [t.tutorialA, state.shake && typeof DeviceMotionEvent !== 'undefined' ? t.tutorialShake : '', t.tutorialMenu]
+      .filter(Boolean).join(' ');
+  };
+
+  /* ---------- Баптаулар мәзірі ---------- */
+  function applyFont() { document.documentElement.style.setProperty('--fs', `${FONTS[state.fontIdx]}px`); }
+
+  // Хабар: экранда таңдалған тілде, дауыспен тиімді тілде
+  function pMsg(key) {
+    el.panelStatus.textContent = T()[key];
+    speak(T(effLang())[key], effLang());
+  }
+
+  const fmtTime = (t) => { try { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; } };
+
+  function renderPanel() {
+    const t = T();
+    el.speedVal.textContent = t.speedNames[state.speedIdx];
+    el.fontVal.textContent = t.fontNames[state.fontIdx];
+    el.speedDown.disabled = state.speedIdx === 0;
+    el.speedUp.disabled = state.speedIdx === SPEEDS.length - 1;
+    el.fontDown.disabled = state.fontIdx === 0;
+    el.fontUp.disabled = state.fontIdx === FONTS.length - 1;
+    el.shakeBtn.textContent = `${t.shakeTitle}: ${state.shake ? t.shakeOn : t.shakeOff}`;
+    el.shakeBtn.setAttribute('aria-pressed', String(state.shake));
+
+    const items = loadItems();
+    el.itemList.textContent = '';
+    if (!items.length) {
+      const li = document.createElement('li');
+      li.className = 'txt empty';
+      li.textContent = t.itemsEmpty;
+      el.itemList.appendChild(li);
+    }
+    items.forEach((text, i) => {
+      const li = document.createElement('li');
+      const sp = document.createElement('span');
+      sp.className = 'txt';
+      sp.textContent = text;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = t.itemDel;
+      del.setAttribute('aria-label', `${t.itemDel}: ${text}`);
+      del.addEventListener('click', () => {
+        const cur = loadItems();
+        cur.splice(i, 1);
+        store.set('kk-items', JSON.stringify(cur));
+        renderPanel();
+        pMsg('itemDeleted');
+      });
+      li.append(sp, del);
+      el.itemList.appendChild(li);
+    });
+
+    const hist = loadHistory();
+    el.histList.textContent = '';
+    el.histClear.hidden = !hist.length;
+    if (!hist.length) {
+      const li = document.createElement('li');
+      li.className = 'txt empty';
+      li.textContent = t.histEmpty;
+      el.histList.appendChild(li);
+    }
+    hist.forEach((h) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'go';
+      const head = `${t.modes[h.mode] || ''} · ${fmtTime(h.t)}${h.q ? ` · ${h.q}` : ''}`;
+      b.textContent = `${head}: ${h.text.length > 90 ? `${h.text.slice(0, 90)}…` : h.text}`;
+      b.addEventListener('click', () => {
+        closePanel();
+        el.result.textContent = h.text;
+        el.result.scrollTop = 0;
+        state.last = { text: h.text, lang: h.lang === 'ru' ? 'ru' : 'kk' };
+        speak(h.text, state.last.lang);
+      });
+      li.appendChild(b);
+      el.histList.appendChild(li);
+    });
+  }
+
+  function setInert(on) {
+    [document.querySelector('.top'), el.modes, document.querySelector('.main')].forEach((e) => {
+      if (!e) return;
+      if (on) e.setAttribute('inert', ''); else e.removeAttribute('inert');
+    });
+  }
+  function openPanel() {
+    renderPanel();
+    el.panelStatus.textContent = '';
+    el.panel.hidden = false;
+    setInert(true);
+    el.panelTitle.focus();
+  }
+  function closePanel() {
+    if (el.panel.hidden) return;
+    el.panel.hidden = true;
+    setInert(false);
+    try { el.menuBtn.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+  }
+
+  function changeSpeed(d) {
+    const n = Math.max(0, Math.min(SPEEDS.length - 1, state.speedIdx + d));
+    if (n === state.speedIdx) return;
+    state.speedIdx = n;
+    store.set('kk-speed', String(n));
+    applySpeed();
+    renderPanel();
+    const t = T(effLang());
+    speak(`${t.speedLabel} ${t.speedNames[n]}`, effLang());
+  }
+  function changeFont(d) {
+    const n = Math.max(0, Math.min(FONTS.length - 1, state.fontIdx + d));
+    if (n === state.fontIdx) return;
+    state.fontIdx = n;
+    store.set('kk-font', String(n));
+    applyFont();
+    renderPanel();
+    const t = T(effLang());
+    speak(`${t.fontTitle}: ${t.fontNames[n]}`, effLang());
+  }
+
+  function addItem(text) {
+    const v = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!v) return false;
+    const items = loadItems();
+    if (items.length >= MAX_ITEMS) { pMsg('itemsFull'); return false; }
+    items.push(v);
+    store.set('kk-items', JSON.stringify(items));
+    renderPanel();
+    pMsg('itemAdded');
+    return true;
+  }
+
+  el.menuBtn.addEventListener('click', openPanel);
+  el.panelClose.addEventListener('click', closePanel);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
+  el.speedDown.addEventListener('click', () => changeSpeed(-1));
+  el.speedUp.addEventListener('click', () => changeSpeed(1));
+  el.fontDown.addEventListener('click', () => changeFont(-1));
+  el.fontUp.addEventListener('click', () => changeFont(1));
+  el.shakeBtn.addEventListener('click', () => {
+    if (state.shake) {
+      state.shake = false;
+      store.set('kk-shake', '0');
+      renderPanel();
+      return;
+    }
+    // iPhone-да рұқсат сұрау басудың ішінде бірден шақырылуы керек
+    enableMotion().then((ok) => {
+      if (ok) { state.shake = true; store.set('kk-shake', '1'); } else { pMsg('shakeDenied'); }
+      renderPanel();
+    });
+  });
+  el.itemAdd.addEventListener('click', () => { if (addItem(el.itemIn.value)) el.itemIn.value = ''; });
+  el.itemIn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); if (addItem(el.itemIn.value)) el.itemIn.value = ''; }
+  });
+  el.itemMic.addEventListener('click', () => listen({ btn: el.itemMic, onText: (txt) => { el.itemIn.value = String(txt).slice(0, 80); el.itemIn.focus(); } }));
+  el.histClear.addEventListener('click', () => { store.set('kk-history', '[]'); renderPanel(); pMsg('histCleared'); });
+  el.tutorialBtn.addEventListener('click', () => speak(tutorialText(effLang()), effLang()));
 
   /* ---------- Басқару ---------- */
   let sx = null;
@@ -761,7 +1171,7 @@
     el.file.value = '';
     if (f) recognize(f);
   });
-  el.mic.addEventListener('click', listen);
+  el.mic.addEventListener('click', () => listen());
   el.q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); recognize(); } });
   el.modes.addEventListener('click', (e) => {
     const b = e.target.closest('button[data-mode]');
@@ -778,7 +1188,7 @@
     state.lang = state.lang === 'kk' ? 'ru' : 'kk';
     try { localStorage.setItem('kk-lang', state.lang); } catch (_) { /* ignore */ }
     applyI18n();
-    if (rec) micUi(true);
+    if (rec) micUi(true, rec.btn);
     setStatus('');
     speak(T(effLang()).modeSpeech[state.mode], effLang());
   });
@@ -788,9 +1198,19 @@
     el.start.hidden = true;
     state.started = true;
     unlockPlayer();
+    // iPhone-да қозғалыс сенсорына рұқсат дәл басудың ішінде сұралады (егер шайқау қосулы болса)
+    if (state.shake) {
+      enableMotion().then((ok) => {
+        if (!ok) { state.shake = false; store.set('kk-shake', '0'); renderPanel(); }
+      });
+    }
     beep(660, 0.08);
     const eff = effLang();
     let intro = `${T(eff).welcome} ${T(eff).modeSpeech[state.mode]}`;
+    if (store.get('kk-onboarded', '') !== '1') { // алғашқы іске қосуда дауыспен нұсқаулық
+      intro += ` ${tutorialText(eff)}`;
+      store.set('kk-onboarded', '1');
+    }
     if (kkMissing()) {
       intro += ` ${T('ru').noKkVoice}`;
       setStatus(T().noKkVoice);
@@ -806,8 +1226,8 @@
     if (document.hidden) { stopSpeaking(); stopCamera(); } else if (!state.stream) { startCamera(); }
   });
 
+  applyFont();
   applyI18n();
-  renderMode();
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });

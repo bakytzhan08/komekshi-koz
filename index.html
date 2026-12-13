@@ -24,7 +24,10 @@
 
   <header class="top">
     <h1 id="appTitle">Көмекші Көз</h1>
-    <button id="langBtn" class="lang" type="button" aria-label="Тілді ауыстыру / Сменить язык">ҚАЗ</button>
+    <div class="top-btns">
+      <button id="menuBtn" class="lang" type="button" aria-haspopup="dialog">Мәзір</button>
+      <button id="langBtn" class="lang" type="button" aria-label="Тілді ауыстыру / Сменить язык">ҚАЗ</button>
+    </div>
   </header>
 
   <nav id="modes" class="modes" role="tablist" aria-label="Режимдер">
@@ -32,6 +35,7 @@
     <button type="button" role="tab" data-mode="read" aria-selected="false"></button>
     <button type="button" role="tab" data-mode="hand" aria-selected="false"></button>
     <button type="button" role="tab" data-mode="ask" aria-selected="false"></button>
+    <button type="button" role="tab" data-mode="find" aria-selected="false"></button>
   </nav>
 
   <main class="main">
@@ -59,6 +63,59 @@
     <p id="status" class="status" role="status"></p>
     <p id="tip" class="tip"></p>
   </main>
+
+  <!-- Баптаулар мәзірі -->
+  <section id="panel" class="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle" hidden>
+    <div class="panel-in">
+      <div class="panel-head">
+        <h2 id="panelTitle" tabindex="-1"></h2>
+        <button id="panelClose" class="sec" type="button"></button>
+      </div>
+
+      <div class="grp">
+        <h3 id="speedTitle"></h3>
+        <div class="step">
+          <button id="speedDown" class="sec" type="button"></button>
+          <output id="speedVal" aria-live="polite"></output>
+          <button id="speedUp" class="sec" type="button"></button>
+        </div>
+      </div>
+
+      <div class="grp">
+        <h3 id="fontTitle"></h3>
+        <div class="step">
+          <button id="fontDown" class="sec" type="button"></button>
+          <output id="fontVal" aria-live="polite"></output>
+          <button id="fontUp" class="sec" type="button"></button>
+        </div>
+      </div>
+
+      <div class="grp">
+        <h3 id="shakeTitle"></h3>
+        <button id="shakeBtn" class="sec wide" type="button" aria-pressed="false"></button>
+      </div>
+
+      <div class="grp">
+        <h3 id="itemsTitle"></h3>
+        <p id="itemsHint" class="hint"></p>
+        <div class="ask">
+          <input id="itemIn" type="text" maxlength="80" autocomplete="off" enterkeyhint="done">
+          <button id="itemMic" type="button" class="mic"></button>
+        </div>
+        <button id="itemAdd" class="sec wide" type="button"></button>
+        <ul id="itemList" class="list"></ul>
+      </div>
+
+      <div class="grp">
+        <h3 id="histTitle"></h3>
+        <ul id="histList" class="list"></ul>
+        <button id="histClear" class="sec wide" type="button"></button>
+      </div>
+
+      <button id="tutorialBtn" class="sec wide" type="button"></button>
+      <p id="panelStatus" class="status" role="status"></p>
+    </div>
+  </section>
 
   <canvas id="grab" hidden></canvas>
   <script src="app.js"></script>
