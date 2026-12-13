@@ -310,8 +310,14 @@
   player.preload = 'auto';
   player.setAttribute('playsinline', '');
   const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  // iOS аудио сессиясын тек өзгерген кезде ауыстырамыз: әр қайта орнату камера мен дыбысты бірнеше секундқа тоқтатуы мүмкін
+  function audioMode(type) {
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type;
+    } catch (_) { /* ignore */ }
+  }
   function unlockPlayer() {
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
+    audioMode('playback');
     try { player.src = SILENT; const p = player.play(); if (p && p.catch) p.catch(() => {}); } catch (_) { /* ignore */ }
   }
 
@@ -335,10 +341,13 @@
   function halt() {
     playToken++;
     try { player.pause(); } catch (_) { /* ignore */ }
+    if (waSrc) { try { waSrc.onended = null; waSrc.stop(); } catch (_) { /* ignore */ } waSrc = null; }
     if (playDone) { const d = playDone; playDone = null; d(false); }
     try { if (synth) synth.cancel(); } catch (_) { /* ignore */ }
   }
   function stopSpeaking() { halt(); stopThinkingTone(); }
+
+  let ttsDiag = ''; // соңғы дыбыс қатесі (экранда көрсетіледі: себебін табуға көмектеседі)
 
   function playBlob(blob, token) {
     return new Promise((resolve) => {
@@ -347,12 +356,39 @@
       curUrl = URL.createObjectURL(blob);
       playDone = resolve;
       player.onended = () => { playDone = null; resolve(true); };
-      player.onerror = () => { playDone = null; resolve(false); };
+      player.onerror = () => { ttsDiag = `media${player.error ? player.error.code : ''}`; playDone = null; resolve(false); };
+      // iOS дыбысты өзі үзсе (қоңырау, сессия ауысуы), «ended» келмейді: күтіп қатып қалмау үшін
+      player.onpause = () => { if (playDone === resolve && !player.ended) { ttsDiag = 'paused'; playDone = null; resolve(false); } };
       player.src = curUrl;
       applySpeed();
       stopThinkingTone();
       const p = player.play();
-      if (p && p.catch) p.catch(() => { playDone = null; resolve(false); });
+      if (p && p.catch) p.catch((e) => { ttsDiag = `play:${(e && e.name) || 'err'}`; playDone = null; resolve(false); });
+    });
+  }
+
+  // Қосалқы жол: <audio> істемесе, дыбысты WebAudio арқылы ойнатамыз
+  let waCtx = null;
+  let waSrc = null;
+  function playViaWebAudio(blob, token) {
+    return new Promise((resolve) => {
+      (async () => {
+        try {
+          if (token !== playToken) { resolve(false); return; }
+          waCtx = waCtx || new (window.AudioContext || window.webkitAudioContext)();
+          if (waCtx.state === 'suspended') await waCtx.resume();
+          const buf = await waCtx.decodeAudioData(await blob.arrayBuffer());
+          if (token !== playToken) { resolve(false); return; }
+          const src = waCtx.createBufferSource();
+          src.buffer = buf;
+          src.playbackRate.value = SPEEDS[state.speedIdx];
+          src.connect(waCtx.destination);
+          waSrc = src;
+          playDone = resolve;
+          src.onended = () => { if (playDone === resolve) playDone = null; resolve(true); };
+          src.start();
+        } catch (e) { ttsDiag = `wa:${(e && e.name) || 'err'}`; resolve(false); }
+      })();
     });
   }
 
@@ -389,7 +425,7 @@
         signal: ctrl.signal,
       });
       const d = await r.json();
-      if (!r.ok || !d || !d.audio) throw new Error('tts');
+      if (!r.ok || !d || !d.audio) { ttsDiag = `tts:${r.status}${d && d.error ? ' ' + d.error : ''}`; throw new Error('tts'); }
       const blob = b64ToBlob(d.audio);
       ttsMem.set(k, blob);
       if (ttsMem.size > 14) { ttsMem.delete(ttsMem.keys().next().value); }
@@ -397,6 +433,9 @@
         try { const c = await caches.open('kk-tts-v1'); await c.put(cacheKey, new Response(blob)); } catch (_) { /* ignore */ }
       }
       return blob;
+    } catch (e) {
+      if (!ttsDiag.startsWith('tts:')) ttsDiag = `tts:${(e && e.name) || 'net'}`;
+      throw e;
     } finally { clearTimeout(timer); }
   }
 
@@ -426,7 +465,8 @@
   async function speak(text, lang) {
     if (!text) return;
     halt();
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
+    audioMode('playback');
+    ttsDiag = '';
     const token = playToken;
     if (ttsOn()) {
       const parts = splitText(text, 700);
@@ -440,11 +480,15 @@
           if (next) next.catch(() => {});
           let ok = await playBlob(blob, token);
           if (token !== playToken) return;
-          if (!ok) { // iPhone микрофоннан кейін дыбысты бір рет қайта ашу керек болады
+          if (!ok) { // iPhone-да дыбыс үзілсе: сессияны қайта ашып, қайта ойнатамыз
             unlockPlayer();
             await sleep(250);
             if (token !== playToken) return;
             ok = await playBlob(blob, token);
+            if (token !== playToken) return;
+          }
+          if (!ok) { // соңғы жол: WebAudio
+            ok = await playViaWebAudio(blob, token);
             if (token !== playToken) return;
           }
           if (!ok) throw new Error('play');
@@ -459,7 +503,7 @@
           ttsOffUntil = Date.now() + 20000; // қысқа үзіліс, содан кейін нейро-дауысты қайта сынаймыз
           ttsFails = 0;
         }
-        if (lang === 'kk' && !hasVoice('kk')) setStatus(T().ttsDown);
+        setStatus(`${T().ttsDown}${ttsDiag ? ` [${ttsDiag}]` : ''}`);
         await speakBrowser(parts.slice(done).join(' '), lang);
         return;
       }
@@ -623,29 +667,34 @@
   /* Камера қатып қалмауы үшін: iPhone микрофон, дыбыс не режим ауысқанда видеоны тоқтатып қоюы мүмкін.
      Жолды тексеріп, қажет болса камераны өздігінен қайта қосамыз. */
   let camChecking = false;
+  let camMuteTimer = null;
   function watchCamera(stream) {
     const tr = stream.getVideoTracks()[0];
     if (!tr) return;
-    tr.onended = () => { if (state.started && !document.hidden && state.stream === stream) checkCamera(true); };
-    tr.onmute = () => { setTimeout(() => { if (state.stream === stream) checkCamera(); }, 1500); };
+    tr.onended = () => { if (state.started && !document.hidden && state.stream === stream) checkCamera(); };
+    tr.onmute = () => { // қысқа үзіліс болуы мүмкін: 3 секундтан кейін де қатып тұрса ғана қайта қосамыз
+      clearTimeout(camMuteTimer);
+      camMuteTimer = setTimeout(() => { if (state.stream === stream && tr.muted) checkCamera(true); }, 3000);
+    };
+    tr.onunmute = () => { clearTimeout(camMuteTimer); };
   }
 
-  async function checkCamera(force, quick) {
+  // Тек трек күйіне қараймыз (видеоның currentTime-ы iPhone-да сенімсіз). Қайта қосу дыбысты үзетіндіктен,
+  // тек трек шынымен өлген кезде және дыбыс ойнап тұрмағанда ғана жасаймыз.
+  async function checkCamera(afterMute) {
     if (!state.started || document.hidden || camChecking) return true;
     camChecking = true;
     try {
       const tr = state.stream && state.stream.getVideoTracks()[0];
-      let ok = !force && !!tr && tr.readyState === 'live' && !tr.muted;
-      if (ok && el.cam.paused) { try { await el.cam.play(); } catch (_) { /* ignore */ } }
-      if (ok && quick && el.cam.readyState >= 2 && !el.cam.paused) return true; // түсіру алдында жылдам тексеру
-      if (ok && el.cam.readyState >= 2) { // кадрлар жүріп жатыр ма?
-        const t0 = el.cam.currentTime;
-        await sleep(350);
-        if (!el.cam.paused && el.cam.currentTime === t0) ok = false;
-      } else if (ok) {
-        ok = false;
+      const dead = !tr || tr.readyState !== 'live' || (afterMute && tr.muted);
+      if (!dead) {
+        if (el.cam.paused) { try { await el.cam.play(); } catch (_) { /* ignore */ } }
+        return true;
       }
-      if (ok) return true;
+      if (!player.paused && !player.ended) { // дыбыс ойнап тұр: аяқталған соң қайта тексереміз
+        setTimeout(() => checkCamera(afterMute), 1500);
+        return true;
+      }
       return await startCamera();
     } finally { camChecking = false; }
   }
@@ -759,7 +808,7 @@
         image = await imageFromFile(file);
       } else {
         if (!pre && !state.stream) { fail('noCam'); return; }
-        if (!pre && !(await checkCamera(false, true))) { fail('noCam'); return; }
+        if (!pre && !(await checkCamera())) { fail('noCam'); return; }
         const g = pre || grabFrame();
         if (!g) { fail('noCam'); return; }
         if (g.dark) { fail('dark'); return; }
@@ -860,7 +909,7 @@
 
   async function runScan(question) {
     if (scan) return;
-    if (!state.stream || !(await checkCamera(false, true))) { fail('noCam'); return; }
+    if (!state.stream || !(await checkCamera())) { fail('noCam'); return; }
     const answerLang = effLang();
     const me = { stop: false, ctrl: null };
     scan = me;
@@ -1027,7 +1076,7 @@
     let micErr = null;
     let camPaused = false;
     // iOS: аудио сессия «playback» болса, микрофон ашылмай InvalidStateError береді
-    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) { /* ignore */ }
+    audioMode('play-and-record');
     const getMic = (c) => navigator.mediaDevices.getUserMedia(c);
     const denied = (e) => e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
     try {
@@ -1059,7 +1108,7 @@
     }
     if (!stream) {
       try { ctx.close(); } catch (__) { /* ignore */ }
-      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (__) { /* ignore */ }
+      audioMode('playback');
       checkCamera();
       fail('errMic');
       // нақты себебін экранға шығарамыз (диагностика)
@@ -1116,9 +1165,9 @@
       rec = null;
       if (stream.__restoreCam) { try { await stream.__restoreCam(); } catch (_) { /* ignore */ } }
       micUi(false, btn);
-      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) { /* ignore */ }
+      audioMode('playback');
       beep(520, 0.07);
-      setTimeout(() => checkCamera(), 400); // микрофон жабылған соң камера қатпағанын тексереміз
+      setTimeout(() => checkCamera(), 400);
 
       if (!spoke || total < rate * 0.4) { fail('errNoSpeech'); return; }
       const full = new Float32Array(total);
@@ -1151,7 +1200,7 @@
     rec = { finish, btn };
     micUi(true, btn);
     setStatus(T().listening);
-    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) { /* ignore */ }
+    audioMode('play-and-record');
     beep(660, 0.07);
     await sleep(220); // белгі дыбысы жазбаға түспесін
     startedAt = performance.now();
@@ -1445,10 +1494,10 @@
   // Қосымша жасырылса, камера мен дауысты тоқтатамыз
   document.addEventListener('visibilitychange', () => {
     if (!state.started) return;
-    if (document.hidden) { stopScan(false); stopSpeaking(); stopCamera(); } else { checkCamera(!state.stream); }
+    if (document.hidden) { stopScan(false); stopSpeaking(); stopCamera(); } else if (!state.stream) { startCamera(); } else { checkCamera(); }
   });
 
-  el.cam.addEventListener('pause', () => { if (state.started && !document.hidden && state.stream) setTimeout(() => checkCamera(), 400); });
+  el.cam.addEventListener('pause', () => { if (state.started && !document.hidden && state.stream) setTimeout(() => { if (el.cam.paused) el.cam.play().catch(() => {}); }, 300); });
 
   applyFont();
   applyI18n();
