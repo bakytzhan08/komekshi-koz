@@ -8,8 +8,12 @@
   GEMINI_MODELS ортасында үтірмен бөлінген тізім беруге болады.
 */
 
+const { makeModelHealth, tryModel } = require('../lib/common');
+
 const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEFAULT_MODELS = 'gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite';
+// «Қайда?» іздеуі жылдам болуы керек (суретті қайта-қайта жібереді): «lite» модельдер бірінші
+const FIND_MODELS = 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.6-flash';
 const MODES = ['describe', 'read', 'hand', 'ask', 'find'];
 const LANGS = { kk: 'Kazakh (Cyrillic script)', ru: 'Russian' };
 
@@ -25,8 +29,10 @@ const FIND_WORDS = {
 };
 
 const MAX_IMAGE_B64 = 2500000; // ~1.8 МБ; клиент суретті ~1024 px-ке дейін кішірейтеді
-const PER_ATTEMPT_MS = 20000;
-const RATE_LIMIT = 20; // бір IP-ден минутына сұраныс (серверсіз ортада шамамен)
+const PER_ATTEMPT_MS = 14000;     // бір модельге күту уақыты
+const FIND_ATTEMPT_MS = 9000;
+const health = makeModelHealth();
+const RATE_LIMIT = 40; // бір IP-ден минутына сұраныс (серверсіз ортада шамамен)
 
 /* ---------- Нұсқаулар (промптілер) ---------- */
 const SYSTEM_PROMPT = `You are the eyes of a blind or low-vision person. They point their phone camera at something and you tell them what is there. Your answer is read aloud by a text-to-speech voice, so write only plain spoken sentences: no markdown, no lists, no asterisks, no emoji, no headings, no brackets, no abbreviations.
@@ -53,7 +59,7 @@ const MODE_PROMPTS = {
   ask:
     'Answer the person\'s question about the photo. The first sentence must be the direct answer. Then add at most 2 short sentences of useful detail. If the photo does not show what is needed to answer, say so and say how to retake the photo.',
   find:
-    'The person is looking for one specific object (named below). Decide whether it is visible in this photo. Do not confuse it with a similar object: if only a similar one is visible, say that it is similar and that you are not sure. If it is found, say where it is relative to the center of the photo (left, right, ahead, above, below) and whether it is close or far, then say which way to move the hand or the phone to reach it. If it is not visible, say that it is not visible in this view and suggest slowly turning the camera left, right, up or down, or stepping back. Never say that it is not in the room, only that it is not in this view. At most 2 sentences before the confidence sentence.',
+    'The person is looking for one specific object (named below, possibly in Kazakh or Russian: consider synonyms and translations, for example кілт, ключ and key are the same). Decide whether it is visible in this photo, even if it is small, partly hidden or at the edge. If something plausibly matches, treat it as found and say how sure you are. Do not confuse it with a clearly different object. If it is found, say where it is relative to the center of the photo (left, right, ahead, above, below) and whether it is close or far, then say which way to move the hand or the phone to reach it. If it is not visible, say that it is not visible in this view and suggest slowly turning the camera left, right, up or down, or stepping back. Never say that it is not in the room, only that it is not in this view. At most 2 sentences before the confidence sentence.',
 };
 
 function buildUserText(mode, lang, question, notes) {
@@ -126,8 +132,8 @@ function cleanText(raw) {
     .slice(0, 1500);
 }
 
-function buildBody(userText, image, thinkingLevel) {
-  const generationConfig = { temperature: 0.2, maxOutputTokens: 1024 };
+function buildBody(userText, image, thinkingLevel, maxTokens) {
+  const generationConfig = { temperature: 0.2, maxOutputTokens: maxTokens || 1024 };
   if (thinkingLevel) generationConfig.thinkingConfig = { thinkingLevel };
   return {
     systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
@@ -143,9 +149,9 @@ function buildBody(userText, image, thinkingLevel) {
 }
 
 // Бір модельге сұраныс. Нәтиже: { ok, text } немесе { ok:false, kind, status }
-async function callModel(model, body, key) {
+async function callModel(model, body, key, timeoutMs) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), PER_ATTEMPT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs || PER_ATTEMPT_MS);
   try {
     const resp = await fetch(`${API_ROOT}/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
@@ -214,6 +220,7 @@ async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch (_) { body = null; } }
   const { image, mode, lang, question, notes } = body || {};
+  const t0 = Date.now();
 
   if (typeof image !== 'string' || image.length < 100 || !/^[A-Za-z0-9+/=]+$/.test(image) || !image.startsWith('/9j/')) {
     return send(400, { error: 'bad_input' });
@@ -227,19 +234,24 @@ async function handler(req, res) {
 
   if (tooMany(clientIp(req))) return send(429, { error: 'rate_limit' });
 
-  const models = (process.env.GEMINI_MODELS || DEFAULT_MODELS).split(',').map((s) => s.trim()).filter(Boolean);
-  const thinking = process.env.GEMINI_THINKING === undefined ? 'low' : process.env.GEMINI_THINKING;
+  const isFind = mode === 'find';
+  const models = (isFind ? (process.env.GEMINI_FIND_MODELS || FIND_MODELS) : (process.env.GEMINI_MODELS || DEFAULT_MODELS))
+    .split(',').map((s) => s.trim()).filter(Boolean);
+  // Іздеуде ойлану керек емес: жылдамдық маңызды
+  const thinking = isFind
+    ? (process.env.GEMINI_FIND_THINKING === undefined ? 'minimal' : process.env.GEMINI_FIND_THINKING)
+    : (process.env.GEMINI_THINKING === undefined ? 'low' : process.env.GEMINI_THINKING);
   const userText = buildUserText(mode, lang, q, cleanNotes(notes));
+  const maxTokens = isFind ? 400 : 1024;
+  const timeoutMs = isFind ? FIND_ATTEMPT_MS : PER_ATTEMPT_MS;
 
   let lastKind = 'upstream';
-  for (const model of models) {
-    let r = await callModel(model, buildBody(userText, image, thinking), key);
+  for (const model of health.order(models)) {
     // Кейбір модель ойлану деңгейін қабылдамаса, оларсыз қайталаймыз
-    if (!r.ok && r.kind === 'bad_request' && thinking) {
-      r = await callModel(model, buildBody(userText, image, ''), key);
-    }
-    if (r.ok) return send(200, { text: finalize(r.text, mode), model });
+    const r = await tryModel(model, (m, b) => callModel(m, b, key, timeoutMs), (th) => buildBody(userText, image, th, maxTokens), thinking, health);
+    if (r.ok) { health.ok(model); return send(200, { text: finalize(r.text, mode), model, ms: Date.now() - t0 }); }
     if (r.kind === 'auth') return send(500, { error: 'bad_key' });
+    health.fail(model, r.kind);
     lastKind = r.kind;
   }
 
@@ -252,5 +264,5 @@ async function handler(req, res) {
 module.exports = handler;
 module.exports._internal = {
   cleanText, buildUserText, buildBody, MODES, LANGS, SYSTEM_PROMPT, hits,
-  MODE_PROMPTS, finalize, fixDirections, splitSentences, cleanNotes,
+  MODE_PROMPTS, finalize, fixDirections, splitSentences, cleanNotes, health,
 };
