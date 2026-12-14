@@ -243,7 +243,8 @@
   const needsMotionPerm = () => typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
   // iPhone/iPad: әдепкі өшірулі (қосқанда рұқсат сұралады). Android мен басқаларда әдепкі қосулы.
   const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  state.shake = store.get('kk-shake', isIOS ? '0' : '1') === '1';
+  // iPhone-да қозғалыс рұқсаты қолданба ашылған сайын қайта сұралады, сондықтан онда шайқау әр іске қосуда өшірулі басталады
+  state.shake = isIOS ? false : store.get('kk-shake', '1') === '1';
 
   let scan = null; // белсенді іздеу («Қайда?»), қараңыз runScan
 
@@ -340,10 +341,11 @@
   // Ойнатуды тоқтату (ойлану сигналын тиіспейді)
   function halt() {
     playToken++;
+    clearTimeout(modeSpeakTimer);
     try { player.pause(); } catch (_) { /* ignore */ }
     if (waSrc) { try { waSrc.onended = null; waSrc.stop(); } catch (_) { /* ignore */ } waSrc = null; }
     if (playDone) { const d = playDone; playDone = null; d(false); }
-    try { if (synth) synth.cancel(); } catch (_) { /* ignore */ }
+    try { if (synth && (synth.speaking || synth.pending)) synth.cancel(); } catch (_) { /* ignore */ }
   }
   function stopSpeaking() { halt(); stopThinkingTone(); }
 
@@ -499,7 +501,10 @@
       } catch (_) {
         if (token !== playToken) return;
         ttsFails++;
-        if (ttsFails >= 2) {
+        if (/quota|rate_limit/.test(ttsDiag)) {
+          ttsOffUntil = Date.now() + 60000; // квота таусылды: бір минут бос сұраныс жібермейміз
+          ttsFails = 0;
+        } else if (ttsFails >= 2) {
           ttsOffUntil = Date.now() + 20000; // қысқа үзіліс, содан кейін нейро-дауысты қайта сынаймыз
           ttsFails = 0;
         }
@@ -600,6 +605,7 @@
     el.q.maxLength = state.mode === 'find' ? 100 : 300;
   }
 
+  let modeSpeakTimer = null;
   function setMode(mode, announce) {
     if (mode !== state.mode) stopScan(false);
     if (mode !== state.mode) { // әр режимнің өз сұрағы бар: «іздеу» мен «сұрақ» араласпайды
@@ -609,7 +615,12 @@
     state.mode = mode;
     renderMode();
     if (state.started) checkCamera();
-    if (announce) { beep(660, 0.07); speak(T(effLang()).modeSpeech[mode], effLang()); }
+    if (announce) {
+      beep(660, 0.07);
+      // жылдам ауыстырғанда тек соңғы режимді айтамыз (әр айтылу квотаны жейді және камераны үзеді)
+      clearTimeout(modeSpeakTimer);
+      modeSpeakTimer = setTimeout(() => speak(T(effLang()).modeSpeech[state.mode], effLang()), 600);
+    }
   }
 
   function changeMode(delta) {
@@ -633,7 +644,7 @@
       return false;
     }
     stopCamera(); // ескі ағын қалып қоймасын
-    const video = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
+    const video = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } };
     try {
       let stream = null;
       if (withMic) {
@@ -1399,13 +1410,13 @@
   el.shakeBtn.addEventListener('click', () => {
     if (state.shake) {
       state.shake = false;
-      store.set('kk-shake', '0');
+      if (!isIOS) store.set('kk-shake', '0');
       renderPanel();
       return;
     }
     // iPhone-да рұқсат сұрау басудың ішінде бірден шақырылуы керек
     enableMotion().then((ok) => {
-      if (ok) { state.shake = true; store.set('kk-shake', '1'); } else { pMsg('shakeDenied'); }
+      if (ok) { state.shake = true; if (!isIOS) store.set('kk-shake', '1'); } else { pMsg('shakeDenied'); }
       renderPanel();
     });
   });
@@ -1474,7 +1485,7 @@
     state.started = true;
     unlockPlayer();
     // iPhone-да қозғалыс сенсорына рұқсат дәл басудың ішінде сұралады (егер шайқау қосулы болса)
-    if (state.shake) {
+    if (state.shake && !isIOS) {
       enableMotion().then((ok) => {
         if (!ok) { state.shake = false; store.set('kk-shake', '0'); renderPanel(); }
       });
