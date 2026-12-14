@@ -8,7 +8,7 @@
     TTS_MODELS  үтірмен бөлінген модельдер тізімі
     TTS_VOICE   дауыс аты (әдепкі Sulafat: жылы дауыс)
 */
-const { makeLimiter, clientIp, readBody, wavFromPcm } = require('../lib/common');
+const { makeLimiter, clientIp, readBody, wavFromPcm, makeModelHealth } = require('../lib/common');
 
 const API_ROOT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEFAULT_MODELS = 'gemini-3.8-flash-tts,gemini-3.1-flash-tts-preview,gemini-2.5-flash-preview-tts';
@@ -19,6 +19,8 @@ const PER_ATTEMPT_MS = 12000;
 const TOTAL_MS = 24000;
 const STYLE = 'calm, warm and natural, like a kind friend speaking at an unhurried pace';
 const tooMany = makeLimiter(40);
+const health = makeModelHealth();
+const QUOTA_COOL_MS = 60000; // тегін тарифте минуттық шек: 1 минуттан кейін қайта сынаймыз
 
 // Жаңа форматты (voice + speech_metadata) 3.8 модельдері, ескісін (prebuiltVoiceConfig) қалғандары қолданады
 function bodyNew(text, voice) {
@@ -100,15 +102,19 @@ async function handler(req, res) {
   const started = Date.now();
   let lastKind = 'upstream';
 
-  for (const model of models) {
+  // Квотасы таусылған модельді 1 минут өткізіп жібереміз: бос сұраныс жібермейміз, жауап жылдам қайтады
+  const live = models.filter((m) => !health.isCool(m));
+  if (!live.length) return send(502, { error: 'quota' });
+  for (const model of live) {
     const variants = model.startsWith('gemini-3.8') ? [bodyNew, bodyLegacy] : [bodyLegacy, bodyNew];
     for (const make of variants) {
       const left = TOTAL_MS - (Date.now() - started);
       if (left < 2500) return send(502, { error: lastKind });
       const r = await callTts(model, make(t, voice), key, Math.min(PER_ATTEMPT_MS, left));
-      if (r.ok) return send(200, { audio: r.wav.toString('base64'), model });
+      if (r.ok) { health.ok(model); return send(200, { audio: r.wav.toString('base64'), model }); }
       if (r.kind === 'auth') return send(500, { error: 'bad_key' });
       lastKind = r.kind;
+      health.fail(model, r.kind, QUOTA_COOL_MS);
       if (r.kind !== 'bad_request') break; // басқа формат тек 400 болғанда ғана сыналады
     }
   }
@@ -116,4 +122,4 @@ async function handler(req, res) {
 }
 
 module.exports = handler;
-module.exports._internal = { bodyNew, bodyLegacy, sampleRateOf };
+module.exports._internal = { bodyNew, bodyLegacy, sampleRateOf, health };
