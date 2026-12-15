@@ -19,7 +19,7 @@
     itemsTitle: $('itemsTitle'), itemsHint: $('itemsHint'), itemIn: $('itemIn'), itemMic: $('itemMic'),
     itemAdd: $('itemAdd'), itemList: $('itemList'),
     histTitle: $('histTitle'), histList: $('histList'), histClear: $('histClear'),
-    tutorialBtn: $('tutorialBtn'), panelStatus: $('panelStatus'),
+    tutorialBtn: $('tutorialBtn'), prefetchBtn: $('prefetchBtn'), panelStatus: $('panelStatus'),
   };
 
   /* ---------- Мәтіндер (қазақша / орысша) ---------- */
@@ -115,6 +115,11 @@
       histClear: 'Тарихты тазалау',
       histCleared: 'Тарих тазаланды.',
       tutorialBtn: 'Нұсқаулықты тыңдау',
+      prefetchBtn: 'Дауыстарды алдын ала жүктеу',
+      prefetchRun: 'Жүктелуде',
+      prefetchDone: 'Дайын. Тұрақты фразалар телефонда сақталды, енді олар квотасыз нейро-дауыспен айтылады.',
+      prefetchQuota: 'Квота таусылды. Бір минуттан кейін немесе ертең қайта басыңыз, жүктелгені сақталады.',
+      prefetchFail: 'Жүктеу үзілді. Интернетті тексеріп, қайта басыңыз, жүктелгені сақталады.',
       tutorialA: 'Камераны жоғары ұстаңыз, жарық жақсы болсын. Түсіру үшін экранның ортасына бір рет басыңыз. Режимді ауыстыру үшін солға немесе оңға сипаңыз.',
       tutorialShake: 'Жауапты қайталау үшін телефонды шайқаңыз.',
       tutorialMenu: 'Баптаулар мәзірі жоғарғы оң жақта.',
@@ -210,6 +215,11 @@
       histClear: 'Очистить историю',
       histCleared: 'История очищена.',
       tutorialBtn: 'Послушать подсказки',
+      prefetchBtn: 'Загрузить голоса заранее',
+      prefetchRun: 'Загрузка',
+      prefetchDone: 'Готово. Постоянные фразы сохранены на телефоне и теперь звучат нейро-голосом без расхода лимита.',
+      prefetchQuota: 'Лимит закончился. Нажмите ещё раз через минуту или завтра, загруженное сохранится.',
+      prefetchFail: 'Загрузка прервалась. Проверьте интернет и нажмите ещё раз, загруженное сохранится.',
       tutorialA: 'Держите камеру повыше, чтобы было хорошее освещение. Чтобы снять, один раз коснитесь середины экрана. Чтобы сменить режим, проведите влево или вправо.',
       tutorialShake: 'Чтобы повторить ответ, потрясите телефон.',
       tutorialMenu: 'Меню настроек в правом верхнем углу.',
@@ -396,6 +406,8 @@
 
   /* --- Нейро-дауыс: /api/speak, жады мен Cache API кэші --- */
   const ttsMem = new Map();
+  let ttsNetCount = 0; // желіге шыққан дауыс сұраныстарының саны (алдын ала жүктеуде үзіліс жасау үшін)
+  let prefetching = false;
   const hash = (str) => { let h = 5381; for (let i = 0; i < str.length; i++) { h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; } return h.toString(36); };
 
   function b64ToBlob(b64) {
@@ -416,6 +428,7 @@
         if (hit) { const b = await hit.blob(); ttsMem.set(k, b); return b; }
       } catch (_) { /* кэш жоқ */ }
     }
+    ttsNetCount++;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 14000);
     try {
@@ -595,6 +608,7 @@
     el.histTitle.textContent = t.histTitle;
     el.histClear.textContent = t.histClear;
     el.tutorialBtn.textContent = t.tutorialBtn;
+    if (!prefetching) el.prefetchBtn.textContent = t.prefetchBtn;
     renderPanel();
     renderMode();
   }
@@ -1287,6 +1301,68 @@
     return Promise.resolve(attach());
   }
 
+
+  /* Тұрақты фразаларды (режим атаулары, хабарлар, нұсқаулық) бір рет нейро-дауыспен жүктеп, телефонда сақтаймыз.
+     Квотаны жемеу үшін сұраныстар арасында үзіліс бар; жүктелгені қайта сұралмайды. */
+  const PREFETCH_KEYS = ['welcome', 'nothingToRepeat', 'scanStart', 'scanMiss', 'scanStopped', 'askFirst', 'findFirst',
+    'errQuota', 'errRate', 'errKey', 'errEmpty', 'errServer', 'errMic', 'errNoSpeech', 'noCam', 'dark', 'offline'];
+  function prefetchItems() {
+    const seen = new Set();
+    const items = [];
+    const add = (text, lg) => {
+      if (!text) return;
+      for (const part of splitText(text, 700)) {
+        const k = `${lg}|${part}`;
+        if (!seen.has(k)) { seen.add(k); items.push([part, lg]); }
+      }
+    };
+    for (const lg of [state.lang, state.lang === 'kk' ? 'ru' : 'kk']) {
+      const t = T(lg);
+      for (const m of ORDER) add(t.modeSpeech[m], lg);
+      for (const m of ORDER) add(`${t.welcome} ${t.modeSpeech[m]}`, lg); // іске қосу сәлемі
+      PREFETCH_KEYS.forEach((k) => add(t[k], lg));
+      add(tutorialText(lg), lg);
+    }
+    return items;
+  }
+
+  async function prefetchVoices() {
+    if (prefetching) return;
+    prefetching = true;
+    el.prefetchBtn.disabled = true;
+    let lock = null;
+    try { if (navigator.wakeLock) lock = await navigator.wakeLock.request('screen'); } catch (_) { /* ignore */ }
+    const items = prefetchItems();
+    let done = 0;
+    const show = () => { const m = `${T().prefetchRun} ${done}/${items.length}`; el.prefetchBtn.textContent = m; el.panelStatus.textContent = m; };
+    show();
+    let result = 'prefetchDone';
+    try {
+      for (const [part, lg] of items) {
+        const before = ttsNetCount;
+        let okay = false;
+        for (let attempt = 0; attempt < 2 && !okay; attempt++) {
+          try { await fetchTts(part, lg); okay = true; } catch (_) {
+            if (/quota|rate_limit/.test(ttsDiag)) { result = 'prefetchQuota'; break; }
+            await sleep(3000);
+          }
+        }
+        if (!okay) { if (result !== 'prefetchQuota') result = 'prefetchFail'; break; }
+        done++;
+        show();
+        if (ttsNetCount > before) await sleep(window.__prefetchGap != null ? window.__prefetchGap : 7000); // тегін тарифтегі минуттық шектен аспау үшін
+      }
+    } finally {
+      prefetching = false;
+      el.prefetchBtn.disabled = false;
+      el.prefetchBtn.textContent = T().prefetchBtn;
+      if (lock) { try { lock.release(); } catch (_) { /* ignore */ } }
+    }
+    if (result === 'prefetchDone') ttsFails = 0;
+    el.panelStatus.textContent = T()[result];
+    if (result === 'prefetchDone') speak(T(effLang())[result], effLang());
+  }
+
   const tutorialText = (lang) => {
     const t = T(lang);
     return [t.tutorialA, state.shake && typeof DeviceMotionEvent !== 'undefined' ? t.tutorialShake : '', t.tutorialMenu]
@@ -1452,6 +1528,7 @@
   el.itemMic.addEventListener('click', () => listen({ btn: el.itemMic, onText: (txt) => { el.itemIn.value = String(txt).slice(0, 80); el.itemIn.focus(); } }));
   el.histClear.addEventListener('click', () => { store.set('kk-history', '[]'); renderPanel(); pMsg('histCleared'); });
   el.tutorialBtn.addEventListener('click', () => speak(tutorialText(effLang()), effLang()));
+  el.prefetchBtn.addEventListener('click', prefetchVoices);
 
   /* ---------- Басқару ---------- */
   let sx = null;
