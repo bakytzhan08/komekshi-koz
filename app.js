@@ -409,8 +409,7 @@
     const k = `${lang}|${text}`;
     if (ttsMem.has(k)) return ttsMem.get(k);
     const cacheKey = `/tts-cache/${hash(k)}`;
-    const shortPhrase = text.length <= 220;
-    if (shortPhrase && window.caches) {
+    if (window.caches) {
       try {
         const c = await caches.open('kk-tts-v1');
         const hit = await c.match(cacheKey);
@@ -431,8 +430,13 @@
       const blob = b64ToBlob(d.audio);
       ttsMem.set(k, blob);
       if (ttsMem.size > 14) { ttsMem.delete(ttsMem.keys().next().value); }
-      if (shortPhrase && window.caches) {
-        try { const c = await caches.open('kk-tts-v1'); await c.put(cacheKey, new Response(blob)); } catch (_) { /* ignore */ }
+      if (window.caches) {
+        try {
+          const c = await caches.open('kk-tts-v1');
+          await c.put(cacheKey, new Response(blob));
+          const keys = await c.keys(); // ең көбі 60 жазба: ескілерін өшіреміз
+          for (let i = 0; i < keys.length - 60; i++) await c.delete(keys[i]);
+        } catch (_) { /* ignore */ }
       }
       return blob;
     } catch (e) {
@@ -898,6 +902,21 @@
      табылса, жауап дауыспен айтылады. Қайта басу іздеуді тоқтатады. */
   const SCAN_MAX = 8;         // ең көбі 8 кадр
   const SCAN_GAP = 1800;      // сұраныстардың басталуы арасындағы ең аз уақыт, мс (тегін квотаны үнемдеу)
+  function frameSig() { // кадрдың кішкентай «саусақ ізі» (32x18, сұр)
+    const sc = document.createElement('canvas');
+    sc.width = 32; sc.height = 18;
+    const c = sc.getContext('2d');
+    c.drawImage(el.grab, 0, 0, 32, 18);
+    const d = c.getImageData(0, 0, 32, 18).data;
+    const out = new Uint8Array(576);
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) out[j] = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    return out;
+  }
+  function sigDiff(a, b) {
+    let t = 0;
+    for (let i = 0; i < a.length; i++) t += Math.abs(a[i] - b[i]);
+    return t / a.length;
+  }
   const FOUND_RE = /^\s*["«]?\s*(Табылды|Нашёл|Нашел|Найден)/i;
   function setScanUi(on) {
     el.shoot.textContent = on ? T().scanStop : T().shoot;
@@ -934,6 +953,8 @@
     state.sttMs = 0;
     let tries = 0;
     let netFails = 0;
+    let lastSig = null;
+    let skipped = 0;
     try {
       while (!me.stop && tries < SCAN_MAX) {
         const startedAt = performance.now();
@@ -947,6 +968,10 @@
           await sleep(500); // қараңғы кадр: сұраныс жібермейміз
           continue;
         }
+        const sig = frameSig();
+        if (lastSig && skipped < 2 && sigDiff(sig, lastSig) < 1.2) { skipped++; await sleep(600); continue; }
+        skipped = 0; // көрініс өзгермеді: бұрынғы жауап қайталанады, квотаны жемейміз
+        lastSig = sig;
         const ctrl = new AbortController();
         me.ctrl = ctrl;
         const timer = setTimeout(() => ctrl.abort(), 12000);
